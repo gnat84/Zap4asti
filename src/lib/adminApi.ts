@@ -79,3 +79,11 @@ export async function resetPassword(userId: string, newPassword: string) {
   })
   if (error) throw new Error(error.message)
 }
+
+export async function setUserActiveStatus(userId: string, active: boolean) {
+  const { error } = await supabase.rpc('set_user_active_status', {
+    target_user_id: userId,
+    active,
+  })
+  if (error) throw new Error(error.message)
+}

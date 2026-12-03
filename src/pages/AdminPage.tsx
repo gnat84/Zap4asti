@@ -9,16 +9,19 @@ import {
   useDeleteUser,
   useResetPassword,
   useToggleRole,
+  useSetUserActiveStatus,
   type ProfileUser,
 } from '@/hooks/useUsers'
-import { Users, Shield, ShieldOff, Plus, Key, Trash2, Pencil, X } from 'lucide-react'
+import { Users, Shield, ShieldOff, Plus, Key, Trash2, Pencil, X, UserX, UserCheck } from 'lucide-react'
 import { useBackButtonHandler } from '@/hooks/useBackButton'
 import { formatDate } from '@/lib/utils'
 
 export function AdminPage() {
-  const { isAdmin, loading: authLoading } = useAuth()
+  const { user: currentUser, isAdmin, loading: authLoading } = useAuth()
   const [showCreate, setShowCreate] = useState(false)
   const [editingUser, setEditingUser] = useState<ProfileUser | null>(null)
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all')
+  const [actionError, setActionError] = useState('')
 
   useBackButtonHandler(showCreate || Boolean(editingUser), () => {
     setShowCreate(false)
@@ -29,24 +32,63 @@ export function AdminPage() {
   const deleteUserMutation = useDeleteUser()
   const resetPasswordMutation = useResetPassword()
   const toggleRoleMutation = useToggleRole()
+  const setActiveMutation = useSetUserActiveStatus()
+
+  const activeCount = users.filter((u) => u.is_active !== false).length
+  const inactiveCount = users.length - activeCount
+  const filteredUsers = users.filter((u) => {
+    const isActive = u.is_active !== false
+    if (statusFilter === 'active') return isActive
+    if (statusFilter === 'inactive') return !isActive
+    return true
+  })
 
   const handleToggleRole = (user: ProfileUser) => {
+    setActionError('')
     const newRole = user.role === 'admin' ? 'user' : 'admin'
-    toggleRoleMutation.mutate({ userId: user.id, newRole })
+    toggleRoleMutation.mutate(
+      { userId: user.id, newRole },
+      { onError: (e) => setActionError(e.message) }
+    )
+  }
+
+  const handleToggleActive = (user: ProfileUser) => {
+    setActionError('')
+    const isCurrentlyActive = user.is_active !== false
+    if (isCurrentlyActive && user.id === currentUser?.id) {
+      setActionError('Нельзя деактивировать самого себя')
+      return
+    }
+    const label = [user.last_name, user.first_name].filter(Boolean).join(' ').trim() || user.email
+    const msg = isCurrentlyActive
+      ? `Деактивировать пользователя ${label}? Вход в систему будет заблокирован, но его история и записи сохранятся.`
+      : `Активировать пользователя ${label}?`
+    if (!confirm(msg)) return
+    setActiveMutation.mutate(
+      { userId: user.id, active: !isCurrentlyActive },
+      { onError: (e) => setActionError(e.message) }
+    )
   }
 
   const handleResetPassword = (user: ProfileUser) => {
+    setActionError('')
     const newPass = prompt(`Новый пароль для ${user.email}:`)
     if (!newPass || newPass.length < 6) return
     resetPasswordMutation.mutate(
       { userId: user.id, newPassword: newPass },
-      { onSuccess: () => alert('Пароль обновлён') }
+      {
+        onSuccess: () => alert('Пароль обновлён'),
+        onError: (e) => setActionError(e.message),
+      }
     )
   }
 
   const handleDelete = (user: ProfileUser) => {
+    setActionError('')
     if (!confirm(`Удалить пользователя ${user.email}?`)) return
-    deleteUserMutation.mutate(user.id)
+    deleteUserMutation.mutate(user.id, {
+      onError: (e) => setActionError(e.message),
+    })
   }
 
   if (authLoading) return <p className="text-gray-500 py-8 text-center">Загрузка...</p>
@@ -66,9 +108,47 @@ export function AdminPage() {
         </button>
       </div>
 
-      {error && (
+      {(error || actionError) && (
         <div className="p-3 mb-4 bg-red-50 border border-red-200 rounded-lg text-red-700 text-sm">
-          {error.message}
+          {actionError || error?.message}
+        </div>
+      )}
+
+      {users.length > 0 && (
+        <div className="flex flex-wrap gap-2 mb-4">
+          <button
+            type="button"
+            onClick={() => setStatusFilter('all')}
+            className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
+              statusFilter === 'all'
+                ? 'bg-blue-50 border-blue-300 text-blue-700'
+                : 'bg-white border-gray-200 text-gray-600 hover:bg-gray-50'
+            }`}
+          >
+            Все ({users.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setStatusFilter('active')}
+            className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
+              statusFilter === 'active'
+                ? 'bg-green-50 border-green-300 text-green-700'
+                : 'bg-white border-gray-200 text-gray-600 hover:bg-gray-50'
+            }`}
+          >
+            Активные ({activeCount})
+          </button>
+          <button
+            type="button"
+            onClick={() => setStatusFilter('inactive')}
+            className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
+              statusFilter === 'inactive'
+                ? 'bg-red-50 border-red-300 text-red-700'
+                : 'bg-white border-gray-200 text-gray-600 hover:bg-gray-50'
+            }`}
+          >
+            Деактивированные ({inactiveCount})
+          </button>
         </div>
       )}
 
@@ -76,49 +156,68 @@ export function AdminPage() {
         <p className="text-gray-500 py-8 text-center">Загрузка...</p>
       ) : (
         <div className="space-y-3">
-          {users.map((u) => {
+          {filteredUsers.map((u) => {
             const fullName = [u.last_name, u.first_name].filter(Boolean).join(' ').trim()
+            const isActive = u.is_active !== false
+            const isSelf = u.id === currentUser?.id
             return (
               <div
                 key={u.id}
-                className="bg-white border border-gray-200 rounded-xl p-4 flex items-center gap-4"
+                className={`border rounded-xl p-4 flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4 ${
+                  isActive
+                    ? 'bg-white border-gray-200'
+                    : 'bg-gray-50 border-gray-200 opacity-80'
+                }`}
               >
-                <div
-                  className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${
-                    u.role === 'admin' ? 'bg-purple-100' : 'bg-gray-100'
-                  }`}
-                >
-                  {u.role === 'admin' ? (
-                    <Shield className="w-5 h-5 text-purple-600" />
-                  ) : (
-                    <Users className="w-5 h-5 text-gray-500" />
-                  )}
-                </div>
+                <div className="flex items-center gap-3 flex-1 min-w-0">
+                  <div
+                    className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${
+                      !isActive
+                        ? 'bg-red-100'
+                        : u.role === 'admin'
+                          ? 'bg-purple-100'
+                          : 'bg-gray-100'
+                    }`}
+                  >
+                    {!isActive ? (
+                      <UserX className="w-5 h-5 text-red-600" />
+                    ) : u.role === 'admin' ? (
+                      <Shield className="w-5 h-5 text-purple-600" />
+                    ) : (
+                      <Users className="w-5 h-5 text-gray-500" />
+                    )}
+                  </div>
 
-                <div className="flex-1 min-w-0">
-                  {fullName ? (
-                    <>
-                      <p className="font-semibold text-gray-900 truncate">{fullName}</p>
-                      <p className="text-xs text-gray-500 truncate">{u.email}</p>
-                    </>
-                  ) : (
-                    <p className="font-semibold text-gray-900 truncate">{u.email}</p>
-                  )}
-                  <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-gray-500 mt-1">
-                    <span
-                      className={`px-1.5 py-0.5 rounded font-medium ${
-                        u.role === 'admin'
-                          ? 'bg-purple-100 text-purple-700'
-                          : 'bg-gray-100 text-gray-600'
-                      }`}
-                    >
-                      {u.role}
-                    </span>
-                    <span>Создан: {formatDate(u.created_at)}</span>
+                  <div className="flex-1 min-w-0">
+                    {fullName ? (
+                      <>
+                        <p className="font-semibold text-gray-900 truncate">{fullName}</p>
+                        <p className="text-xs text-gray-500 truncate">{u.email}</p>
+                      </>
+                    ) : (
+                      <p className="font-semibold text-gray-900 truncate">{u.email}</p>
+                    )}
+                    <div className="flex flex-wrap gap-x-2 gap-y-1 text-xs text-gray-500 mt-1 items-center">
+                      <span
+                        className={`px-1.5 py-0.5 rounded font-medium ${
+                          u.role === 'admin'
+                            ? 'bg-purple-100 text-purple-700'
+                            : 'bg-gray-100 text-gray-600'
+                        }`}
+                      >
+                        {u.role}
+                      </span>
+                      {!isActive && (
+                        <span className="px-1.5 py-0.5 rounded font-medium bg-red-100 text-red-700">
+                          Деактивирован
+                        </span>
+                      )}
+                      <span>Создан: {formatDate(u.created_at)}</span>
+                    </div>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-1 shrink-0">
+                <div className="flex items-center gap-1 shrink-0 self-end sm:self-center">
                   <button
                     onClick={() => setEditingUser(u)}
                     className="p-2 rounded-lg hover:bg-gray-100 text-gray-600 transition-colors"
@@ -145,6 +244,30 @@ export function AdminPage() {
                     <Key className="w-4 h-4 text-gray-400" />
                   </button>
                   <button
+                    onClick={() => handleToggleActive(u)}
+                    disabled={isActive && isSelf}
+                    className={`p-2 rounded-lg transition-colors ${
+                      isActive && isSelf
+                        ? 'opacity-30 cursor-not-allowed'
+                        : isActive
+                          ? 'hover:bg-amber-50'
+                          : 'hover:bg-green-50'
+                    }`}
+                    title={
+                      isActive && isSelf
+                        ? 'Нельзя деактивировать себя'
+                        : isActive
+                          ? 'Деактивировать'
+                          : 'Активировать'
+                    }
+                  >
+                    {isActive ? (
+                      <UserX className="w-4 h-4 text-amber-600" />
+                    ) : (
+                      <UserCheck className="w-4 h-4 text-green-600" />
+                    )}
+                  </button>
+                  <button
                     onClick={() => handleDelete(u)}
                     className="p-2 rounded-lg hover:bg-red-50 transition-colors"
                     title="Удалить"
@@ -155,7 +278,7 @@ export function AdminPage() {
               </div>
             )
           })}
-          {users.length === 0 && (
+          {filteredUsers.length === 0 && (
             <p className="text-center text-gray-500 py-8">Нет пользователей</p>
           )}
         </div>

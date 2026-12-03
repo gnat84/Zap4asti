@@ -9,4 +9,6 @@ export interface AuthContextType {
   signOut: () => Promise<void>
 }
 
+export const DEACTIVATED_NOTICE_KEY = 'auth_deactivated_notice'
+
 export const AuthContext = createContext<AuthContextType | undefined>(undefined)

@@ -1,6 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
-import { createUser, updateUser, deleteUser, resetPassword } from '@/lib/adminApi'
+import { createUser, updateUser, deleteUser, resetPassword, setUserActiveStatus } from '@/lib/adminApi'
 
 export interface ProfileUser {
   id: string
@@ -8,6 +8,8 @@ export interface ProfileUser {
   role: string
   first_name?: string | null
   last_name?: string | null
+  is_active?: boolean
+  deactivated_at?: string | null
   created_at: string
 }
 
@@ -107,6 +109,19 @@ export function useToggleRole() {
         .update({ role: newRole })
         .eq('id', userId)
       if (error) throw error
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: userKeys.all })
+    },
+  })
+}
+
+export function useSetUserActiveStatus() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: async ({ userId, active }: { userId: string; active: boolean }) => {
+      return setUserActiveStatus(userId, active)
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: userKeys.all })

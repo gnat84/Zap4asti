@@ -90,3 +90,19 @@ test('Audit block display conditions: handles updatedBy visibility', () => {
   const hasUpdate2 = Boolean(recordWithUpdate.updated_by_user || (recordWithUpdate.updated_by && recordWithUpdate.updated_by.trim() !== ''))
   assert.equal(hasUpdate2, true, 'Should show updatedBy when it is set')
 })
+
+test('User deactivation: deactivated admin loses isAdmin and filtering works', () => {
+  const isUserAdmin = (u) => u?.role === 'admin' && u?.is_active !== false
+  assert.equal(isUserAdmin({ role: 'admin', is_active: true }), true)
+  assert.equal(isUserAdmin({ role: 'admin', is_active: undefined }), true)
+  assert.equal(isUserAdmin({ role: 'admin', is_active: false }), false)
+  assert.equal(isUserAdmin({ role: 'user', is_active: true }), false)
+
+  const users = [
+    { id: '1', is_active: true },
+    { id: '2', is_active: false },
+    { id: '3' },
+  ]
+  assert.equal(users.filter((u) => u.is_active !== false).length, 2)
+  assert.equal(users.filter((u) => u.is_active === false).length, 1)
+})

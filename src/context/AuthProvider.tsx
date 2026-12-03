@@ -1,11 +1,36 @@
 import { useState, useEffect, useCallback, useMemo, useRef, type ReactNode } from 'react'
 import { supabase } from '@/lib/supabase'
 import type { User } from '@/types'
-import { AuthContext } from './authContextDef'
+import { AuthContext, DEACTIVATED_NOTICE_KEY } from './authContextDef'
 
 // Максимальное время ожидания сессии при холодном старте.
 // Если за это время supabase не ответил — показываем что есть из кэша.
 const COLD_START_TIMEOUT_MS = 5000
+
+function clearProfileCache(userId?: string) {
+  if (!userId) return
+  try {
+    localStorage.removeItem(`profile_role_${userId}`)
+    localStorage.removeItem(`profile_first_name_${userId}`)
+    localStorage.removeItem(`profile_last_name_${userId}`)
+    localStorage.removeItem(`profile_is_active_${userId}`)
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function clearAuthTokens() {
+  try {
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const key = localStorage.key(i)
+      if (key && key.startsWith('sb-') && key.endsWith('-auth-token')) {
+        localStorage.removeItem(key)
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
 
 // Синхронное извлечение пользователя и роли из localStorage
 function getStoredUser(): User | null {
@@ -18,6 +43,10 @@ function getStoredUser(): User | null {
           const parsed = JSON.parse(raw)
           const sessionUser = parsed?.user ?? parsed?.currentSession?.user
           if (sessionUser?.id) {
+            const cachedActive = localStorage.getItem(`profile_is_active_${sessionUser.id}`)
+            if (cachedActive === 'false') {
+              return null
+            }
             const cachedRole = (localStorage.getItem(`profile_role_${sessionUser.id}`) as 'admin' | 'user') || 'user'
             const cachedFirstName = localStorage.getItem(`profile_first_name_${sessionUser.id}`) || null
             const cachedLastName = localStorage.getItem(`profile_last_name_${sessionUser.id}`) || null
@@ -27,6 +56,7 @@ function getStoredUser(): User | null {
               role: cachedRole,
               first_name: cachedFirstName,
               last_name: cachedLastName,
+              is_active: true,
             }
           }
         }
@@ -43,46 +73,66 @@ interface CachedProfile {
   role: 'admin' | 'user'
   first_name?: string | null
   last_name?: string | null
+  is_active: boolean
 }
 
 async function fetchUserProfile(userId: string): Promise<CachedProfile> {
   const cachedRole = (localStorage.getItem(`profile_role_${userId}`) as 'admin' | 'user') || 'user'
   const cachedFirstName = localStorage.getItem(`profile_first_name_${userId}`) || null
   const cachedLastName = localStorage.getItem(`profile_last_name_${userId}`) || null
+  const cachedActive = localStorage.getItem(`profile_is_active_${userId}`) !== 'false'
   const defaultProfile: CachedProfile = {
     role: cachedRole,
     first_name: cachedFirstName,
     last_name: cachedLastName,
+    is_active: cachedActive,
   }
   try {
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), 4000)
 
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from('profiles')
-      .select('role, first_name, last_name')
+      .select('role, first_name, last_name, is_active')
       .eq('id', userId)
       .abortSignal(controller.signal)
       .single()
 
+    if (error) {
+      // Fallback if migration 023 (is_active) has not been applied yet
+      const fallback = await supabase
+        .from('profiles')
+        .select('role, first_name, last_name')
+        .eq('id', userId)
+        .abortSignal(controller.signal)
+        .single()
+      if (!fallback.error && fallback.data) {
+        data = { ...fallback.data, is_active: true }
+        error = null
+      }
+    }
+
     clearTimeout(timer)
 
-    if (error) {
+    if (error || !data) {
       return defaultProfile
     }
 
-    const role: 'admin' | 'user' = data?.role === 'admin' ? 'admin' : 'user'
+    const role: 'admin' | 'user' = data.role === 'admin' ? 'admin' : 'user'
+    const isActive = data.is_active !== false
     try {
       localStorage.setItem(`profile_role_${userId}`, role)
-      if (data?.first_name != null) localStorage.setItem(`profile_first_name_${userId}`, data.first_name)
-      if (data?.last_name != null) localStorage.setItem(`profile_last_name_${userId}`, data.last_name)
+      localStorage.setItem(`profile_is_active_${userId}`, String(isActive))
+      if (data.first_name != null) localStorage.setItem(`profile_first_name_${userId}`, data.first_name)
+      if (data.last_name != null) localStorage.setItem(`profile_last_name_${userId}`, data.last_name)
     } catch {
       // ignore storage errors
     }
     return {
       role,
-      first_name: data?.first_name ?? null,
-      last_name: data?.last_name ?? null,
+      first_name: data.first_name ?? null,
+      last_name: data.last_name ?? null,
+      is_active: isActive,
     }
   } catch {
     return defaultProfile
@@ -97,6 +147,7 @@ async function buildUser(sessionUser: { id: string; email?: string }): Promise<U
     role: profile.role,
     first_name: profile.first_name,
     last_name: profile.last_name,
+    is_active: profile.is_active,
   }
 }
 
@@ -136,6 +187,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
+  const forceDeactivatedSignOut = useCallback((userId?: string) => {
+    try {
+      sessionStorage.setItem(DEACTIVATED_NOTICE_KEY, '1')
+    } catch {
+      // ignore storage errors
+    }
+    clearProfileCache(userId)
+    clearAuthTokens()
+    if (mounted.current) {
+      setUser(null)
+      setLoading(false)
+    }
+    void supabase.auth.signOut().catch(() => {})
+  }, [])
+
   useEffect(() => {
     // Предотвращаем параллельный запуск двух initAuth
     if (initRunning.current) return
@@ -154,9 +220,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (session?.user) {
           // Сессия есть (токен свежий или успешно обновлён)
           const freshUser = await buildUser(session.user)
-          if (mounted.current) {
-            setUser(freshUser)
+          if (!mounted.current) return
+          if (freshUser.is_active === false) {
+            forceDeactivatedSignOut(session.user.id)
+            return
           }
+          setUser(freshUser)
         } else {
           // Сессии нет — оставляем что есть в localStorage (не выкидываем пользователя)
           // Пользователь будет выброшен на экран входа только если SIGNED_OUT произошло явно
@@ -188,13 +257,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (event === 'SIGNED_OUT') {
         // Явный выход или сервер отозвал сессию
         setUser(prev => {
-          if (prev?.id) {
-            try {
-              localStorage.removeItem(`profile_role_${prev.id}`)
-              localStorage.removeItem(`profile_first_name_${prev.id}`)
-              localStorage.removeItem(`profile_last_name_${prev.id}`)
-            } catch {}
-          }
+          clearProfileCache(prev?.id)
           return null
         })
         setLoading(false)
@@ -218,25 +281,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return
       }
 
-      if (event === 'TOKEN_REFRESHED' && session?.user) {
-        // Токен обновлён — обновляем пользователя асинхронно без блокировки UI
-        // Используем void чтобы не ждать результата в колбэке
+      if ((event === 'TOKEN_REFRESHED' || event === 'SIGNED_IN') && session?.user) {
         void buildUser(session.user).then(freshUser => {
-          if (mounted.current) {
-            setUser(freshUser)
-            setLoading(false)
+          if (!mounted.current) return
+          if (freshUser.is_active === false) {
+            forceDeactivatedSignOut(session.user.id)
+            return
           }
-        })
-        return
-      }
-
-      if ((event === 'SIGNED_IN') && session?.user) {
-        // Явный вход — fetchUserProfile не нужен если уже вызван через initAuth
-        void buildUser(session.user).then(freshUser => {
-          if (mounted.current) {
-            setUser(freshUser)
-            setLoading(false)
-          }
+          setUser(freshUser)
+          setLoading(false)
         })
       }
     })
@@ -248,13 +301,37 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  // Re-verify active status when app/tab returns to foreground
+  useEffect(() => {
+    if (!user?.id) return
+    const checkActiveOnResume = () => {
+      if (document.visibilityState !== 'visible') return
+      void fetchUserProfile(user.id).then(profile => {
+        if (mounted.current && profile.is_active === false) {
+          forceDeactivatedSignOut(user.id)
+        }
+      })
+    }
+    document.addEventListener('visibilitychange', checkActiveOnResume)
+    return () => document.removeEventListener('visibilitychange', checkActiveOnResume)
+  }, [user?.id, forceDeactivatedSignOut])
+
   const signIn = useCallback(async (email: string, password: string) => {
     const { data, error } = await supabase.auth.signInWithPassword({ email, password })
     if (error) {
+      if (error.message.toLowerCase().includes('banned')) {
+        return { error: new Error('Учётная запись деактивирована администратором') }
+      }
       return { error }
     }
     if (data?.user) {
       const freshUser = await buildUser(data.user)
+      if (freshUser.is_active === false) {
+        clearProfileCache(data.user.id)
+        clearAuthTokens()
+        await supabase.auth.signOut().catch(() => {})
+        return { error: new Error('Учётная запись деактивирована администратором') }
+      }
       setUser(freshUser)
     }
     return { error: null }
@@ -267,29 +344,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       console.warn('[Auth] SignOut error:', e)
     }
     setUser(prev => {
-      if (prev?.id) {
-        try {
-          localStorage.removeItem(`profile_role_${prev.id}`)
-          localStorage.removeItem(`profile_first_name_${prev.id}`)
-          localStorage.removeItem(`profile_last_name_${prev.id}`)
-        } catch {}
-      }
+      clearProfileCache(prev?.id)
       return null
     })
-    try {
-      for (let i = localStorage.length - 1; i >= 0; i--) {
-        const key = localStorage.key(i)
-        if (key && key.startsWith('sb-') && key.endsWith('-auth-token')) {
-          localStorage.removeItem(key)
-        }
-      }
-    } catch {}
+    clearAuthTokens()
   }, [])
 
   const value = useMemo(() => ({
     user,
     loading,
-    isAdmin: user?.role === 'admin',
+    isAdmin: user?.role === 'admin' && user?.is_active !== false,
     signIn,
     signOut,
   }), [user, loading, signIn, signOut])

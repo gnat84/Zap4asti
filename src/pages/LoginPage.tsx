@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { useAuth } from '@/hooks/useAuth'
 import { useNavigate } from 'react-router-dom'
 import { Package, Eye, EyeOff } from 'lucide-react'
+import { DEACTIVATED_NOTICE_KEY } from '@/context/authContextDef'
 
 export function LoginPage() {
   const [email, setEmail] = useState('')
@@ -11,6 +12,17 @@ export function LoginPage() {
   const [loading, setLoading] = useState(false)
   const { user, signIn } = useAuth()
   const navigate = useNavigate()
+
+  useEffect(() => {
+    try {
+      if (sessionStorage.getItem(DEACTIVATED_NOTICE_KEY)) {
+        sessionStorage.removeItem(DEACTIVATED_NOTICE_KEY)
+        setError('Учётная запись деактивирована администратором')
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [])
 
   useEffect(() => {
     if (user) {
@@ -25,7 +37,12 @@ export function LoginPage() {
 
     const { error } = await signIn(email, password)
     if (error) {
-      setError('Неверный email или пароль')
+      const msg = error.message.toLowerCase()
+      if (msg.includes('деактивирован') || msg.includes('banned')) {
+        setError('Учётная запись деактивирована администратором')
+      } else {
+        setError('Неверный email или пароль')
+      }
     } else {
       navigate('/')
     }

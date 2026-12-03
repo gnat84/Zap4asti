@@ -113,6 +113,7 @@ export interface User {
   role: UserRole
   first_name?: string | null
   last_name?: string | null
+  is_active?: boolean
 }
 
 export interface AppVersion {
