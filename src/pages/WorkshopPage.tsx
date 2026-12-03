@@ -141,7 +141,7 @@ export function WorkshopPage() {
                         {line.name}
                       </h3>
                       {line.description && (
-                        <span className="text-sm font-normal italic text-gray-500 line-clamp-2">
+                        <span className="text-sm font-normal italic text-gray-500 line-clamp-2 pr-1.5">
                           {line.description}
                         </span>
                       )}
