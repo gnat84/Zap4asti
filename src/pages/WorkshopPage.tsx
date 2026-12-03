@@ -136,9 +136,18 @@ export function WorkshopPage() {
               >
                 <div className="flex items-center justify-between">
                   <div className="min-w-0">
-                    <h3 className="font-semibold text-base truncate">{line.name}</h3>
+                    <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                      <h3 className="font-semibold text-base text-gray-900 max-w-full truncate">
+                        {line.name}
+                      </h3>
+                      {line.description && (
+                        <span className="text-sm font-normal italic text-gray-500 line-clamp-2">
+                          {line.description}
+                        </span>
+                      )}
+                    </div>
                     {line.inventory_number && (
-                      <p className="text-sm text-gray-500 mt-0.5">Инв. № {line.inventory_number}</p>
+                      <p className="text-xs text-gray-400 mt-1">Инв. № {line.inventory_number}</p>
                     )}
                   </div>
                   <ArrowRight className="w-5 h-5 text-gray-400 shrink-0 ml-2" />
