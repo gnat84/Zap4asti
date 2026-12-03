@@ -41,9 +41,29 @@ export interface Line {
   updated_by_user?: UserAuditInfo | null
 }
 
+export interface BatteryReplacement {
+  slot_index: number
+  slot_label: string
+  replaced_at: string | null
+  replaced_by: string | null
+}
+
+export interface BatteryMeasurement {
+  slot_index: number
+  slot_label: string
+  voltage: number | null
+  residual_capacity: number | null
+}
+
+export interface BatteryThresholds {
+  good_min: number
+  bad_min: number
+}
+
 export interface Part {
   id: string
   name: string
+  model: string | null
   description: string | null
   photo_url: string | null
   photo_urls: string[] | null
@@ -54,6 +74,12 @@ export interface Part {
   inventory_number: string | null
   storage_location: string | null
   scheme_name: string | null
+  is_ups: boolean
+  battery_model: string | null
+  battery_size: string | null
+  battery_count: number | null
+  battery_replacements: BatteryReplacement[] | null
+  battery_measurements: BatteryMeasurement[] | null
   workshop_id: string
   line_id: string
   created_by: string | null

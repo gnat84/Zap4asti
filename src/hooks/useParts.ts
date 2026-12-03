@@ -1,13 +1,38 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
 import type { Part } from '@/types'
+import type { UpsPartWithLocation } from '@/lib/batteries'
 
 export const partKeys = {
   all: ['parts'] as const,
   lists: () => [...partKeys.all, 'list'] as const,
   list: (lineId: string) => [...partKeys.lists(), lineId] as const,
+  ups: () => [...partKeys.all, 'ups'] as const,
   details: () => [...partKeys.all, 'detail'] as const,
   detail: (id: string) => [...partKeys.details(), id] as const,
+}
+
+export function useUpsParts() {
+  return useQuery({
+    queryKey: partKeys.ups(),
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('parts')
+        .select('*, workshops(name), lines(name)')
+        .eq('is_ups', true)
+        .order('battery_size', { ascending: true, nullsFirst: false })
+        .order('battery_model', { ascending: true, nullsFirst: false })
+      if (error) throw error
+      return (data ?? []).map((row) => {
+        const typed = row as Part & { workshops?: { name?: string } | null; lines?: { name?: string } | null }
+        return {
+          ...typed,
+          workshop_name: typed.workshops?.name,
+          line_name: typed.lines?.name,
+        } as UpsPartWithLocation
+      })
+    },
+  })
 }
 
 export function useParts(lineId: string | undefined) {
@@ -80,6 +105,7 @@ export function useCreatePart() {
     },
     onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({ queryKey: partKeys.list(variables.line_id) })
+      queryClient.invalidateQueries({ queryKey: partKeys.ups() })
     },
   })
 }
@@ -130,6 +156,7 @@ export function useDeletePart() {
     },
     onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({ queryKey: partKeys.list(variables.lineId) })
+      queryClient.invalidateQueries({ queryKey: partKeys.ups() })
     },
   })
 }

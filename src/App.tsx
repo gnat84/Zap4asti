@@ -10,6 +10,7 @@ import { WorkshopPage } from '@/pages/WorkshopPage'
 import { LinePage } from '@/pages/LinePage'
 import { PartDetailPage } from '@/pages/PartDetailPage'
 import { AdminPage } from '@/pages/AdminPage'
+import { BatteriesPage } from '@/pages/BatteriesPage'
 import { Package } from 'lucide-react'
 import { Capacitor } from '@capacitor/core'
 import { App as CapApp } from '@capacitor/app'
@@ -92,6 +93,7 @@ function App() {
               <Route path="workshop/:id" element={<WorkshopPage />} />
               <Route path="line/:id" element={<LinePage />} />
               <Route path="part/:id" element={<PartDetailPage />} />
+              <Route path="batteries" element={<BatteriesPage />} />
               <Route path="admin" element={<AdminPage />} />
             </Route>
           </Routes>

@@ -5,7 +5,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useWorkshops } from '@/hooks/useWorkshops'
 import { isNewerVersion, CURRENT_VERSION } from '@/lib/utils'
 import { useBackButtonHandler } from '@/hooks/useBackButton'
-import { Plus, Factory, X, Shield, Search, Key, Upload, Eye, EyeOff } from 'lucide-react'
+import { Plus, Factory, X, Shield, Search, Key, Upload, Eye, EyeOff, BatteryCharging } from 'lucide-react'
 import { useAuth } from '@/hooks/useAuth'
 import { VersionUploadModal } from './VersionUploadModal'
 import { VersionUpdateBanner } from './VersionUpdateBanner'
@@ -138,6 +138,18 @@ export function Sidebar({ onAddWorkshop, onSearch, onClose }: SidebarProps) {
       )}
 
       <div className="px-2 pb-4">
+        <Link
+          to="/batteries"
+          onClick={handleNavClick}
+          className={`flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm mb-0.5 ${
+            location.pathname === '/batteries'
+              ? 'bg-blue-50 text-blue-700 font-medium'
+              : 'text-gray-700 hover:bg-gray-100'
+          }`}
+        >
+          <BatteryCharging className="w-4 h-4 shrink-0 text-blue-600" />
+          <span className="truncate">Аккумуляторы</span>
+        </Link>
         {isAdmin && (
           <Link
             to="/admin"

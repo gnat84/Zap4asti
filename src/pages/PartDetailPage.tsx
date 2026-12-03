@@ -4,13 +4,21 @@ import { useAuth } from '@/hooks/useAuth'
 import { usePart, useUpdatePart, useDeletePart } from '@/hooks/useParts'
 import { useLine } from '@/hooks/useLines'
 import { useWorkshop } from '@/hooks/useWorkshops'
-import { resolvePhotoUrls, resolveFileUrls, firstUrl } from '@/lib/utils'
+import { resolvePhotoUrls, resolveFileUrls, firstUrl, formatDate } from '@/lib/utils'
+import { useBatteryThresholds } from '@/hooks/useBatterySettings'
+import {
+  DEFAULT_BATTERY_THRESHOLDS,
+  classifyBatteryCapacity,
+  syncBatteryMeasurements,
+  syncBatteryReplacements,
+  type BatteryStatus,
+} from '@/lib/batteries'
 import { Breadcrumb } from '@/components/Breadcrumb'
 import { ImageViewer } from '@/components/ImageViewer'
 import { CachedImg } from '@/components/CachedImg'
 import { PartForm } from '@/components/PartForm'
 import { AuditBlock } from '@/components/AuditBlock'
-import { FileText, ExternalLink, Package, Pencil, Trash2, X } from 'lucide-react'
+import { FileText, ExternalLink, Package, Pencil, Trash2, X, BatteryCharging } from 'lucide-react'
 import { useBackButtonHandler } from '@/hooks/useBackButton'
 
 export function PartDetailPage() {
@@ -27,6 +35,7 @@ export function PartDetailPage() {
   const { data: part, isLoading } = usePart(id)
   const { data: line } = useLine(part?.line_id)
   const { data: workshop } = useWorkshop(line?.workshop_id)
+  const { data: thresholds = DEFAULT_BATTERY_THRESHOLDS } = useBatteryThresholds()
   const updatePart = useUpdatePart()
 
   const handleDelete = () => {
@@ -65,6 +74,20 @@ export function PartDetailPage() {
 
   const photos = resolvePhotoUrls(part)
   const files = resolveFileUrls(part)
+  const upsCount = part.battery_count ?? 0
+  const upsReplacements = part.is_ups && upsCount > 0
+    ? syncBatteryReplacements(upsCount, part.battery_replacements)
+    : []
+  const upsMeasurements = part.is_ups && upsCount > 0
+    ? syncBatteryMeasurements(upsCount, part.battery_measurements)
+    : []
+
+  const statusMeta: Record<BatteryStatus, { label: string; className: string }> = {
+    good: { label: 'Хороший', className: 'bg-green-100 text-green-800' },
+    bad: { label: 'Плохой', className: 'bg-amber-100 text-amber-800' },
+    critical: { label: 'Критический', className: 'bg-red-100 text-red-800' },
+    unknown: { label: 'Нет замера', className: 'bg-gray-100 text-gray-600' },
+  }
 
   return (
     <div>
@@ -77,7 +100,20 @@ export function PartDetailPage() {
       />
       <div className="max-w-2xl">
         <div className="flex items-center justify-between gap-3 mb-5">
-          <h2 className="text-xl md:text-2xl font-bold truncate">{part.name}</h2>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <h2 className="text-xl md:text-2xl font-bold truncate">{part.name}</h2>
+              {part.is_ups && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-semibold rounded-full bg-blue-100 text-blue-800">
+                  <BatteryCharging className="w-3.5 h-3.5" />
+                  UPS
+                </span>
+              )}
+            </div>
+            {part.model && (
+              <p className="text-sm text-gray-500 mt-0.5">Модель: {part.model}</p>
+            )}
+          </div>
           <div className="flex gap-2 shrink-0">
             <button
               onClick={() => setEditing(true)}
@@ -125,6 +161,96 @@ export function PartDetailPage() {
           ) : (
             <div className="w-full h-32 bg-gray-50 rounded-lg flex items-center justify-center">
               <Package className="w-12 h-12 text-gray-300" />
+            </div>
+          )}
+
+          {part.model && (
+            <div>
+              <h3 className="text-sm font-medium text-gray-500 mb-1">Модель</h3>
+              <p className="text-gray-700">{part.model}</p>
+            </div>
+          )}
+
+          {part.is_ups && (
+            <div className="bg-blue-50/50 border border-blue-200 rounded-xl p-4 space-y-3">
+              <div className="flex items-center gap-2 text-blue-800 font-semibold text-sm">
+                <BatteryCharging className="w-4 h-4" />
+                <span>Параметры UPS и элементов питания</span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
+                <div>
+                  <span className="block text-xs text-gray-500">Модель элемента питания</span>
+                  <span className="font-medium text-gray-900">{part.battery_model || '—'}</span>
+                </div>
+                <div>
+                  <span className="block text-xs text-gray-500">Размер (ДхШхВ) мм</span>
+                  <span className="font-medium text-gray-900">{part.battery_size || '—'}</span>
+                </div>
+                <div>
+                  <span className="block text-xs text-gray-500">Количество элементов питания</span>
+                  <span className="font-medium text-gray-900">{part.battery_count ?? '—'}</span>
+                </div>
+              </div>
+
+              {upsReplacements.length > 0 && (
+                <div className="pt-2 border-t border-blue-200/70">
+                  <h4 className="text-xs font-semibold text-gray-600 uppercase tracking-wide mb-2">
+                    Дата последней замены аккумуляторов
+                  </h4>
+                  <div className="space-y-1.5">
+                    {upsReplacements.map((slot) => (
+                      <div
+                        key={slot.slot_index}
+                        className="flex flex-wrap items-center justify-between gap-2 bg-white border border-gray-200 rounded-lg px-3 py-2 text-sm"
+                      >
+                        <span className="font-medium text-gray-800">{slot.slot_label}</span>
+                        <div className="text-gray-600 text-xs sm:text-sm">
+                          {slot.replaced_at ? formatDate(slot.replaced_at) : 'Не указана'}
+                          {slot.replaced_by ? ` • ${slot.replaced_by}` : ''}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {upsMeasurements.length > 0 && (
+                <div className="pt-2 border-t border-blue-200/70">
+                  <h4 className="text-xs font-semibold text-gray-600 uppercase tracking-wide mb-2">
+                    Последние измерения аккумуляторов
+                  </h4>
+                  <div className="space-y-1.5">
+                    {upsMeasurements.map((slot) => {
+                      const status = classifyBatteryCapacity(slot.residual_capacity, thresholds)
+                      const meta = statusMeta[status]
+                      return (
+                        <div
+                          key={slot.slot_index}
+                          className="flex flex-wrap items-center justify-between gap-2 bg-white border border-gray-200 rounded-lg px-3 py-2 text-sm"
+                        >
+                          <span className="font-medium text-gray-800">{slot.slot_label}</span>
+                          <div className="flex items-center gap-3 text-xs sm:text-sm">
+                            <span className="text-gray-700">
+                              Напряжение:{' '}
+                              <strong>{slot.voltage !== null ? `${slot.voltage} В` : '—'}</strong>
+                            </span>
+                            <span className="text-gray-700">
+                              Ёмкость:{' '}
+                              <strong>
+                                {slot.residual_capacity !== null ? `${slot.residual_capacity}%` : '—'}
+                              </strong>
+                            </span>
+                            <span className={`px-2 py-0.5 text-xs rounded-full font-medium ${meta.className}`}>
+                              {meta.label}
+                            </span>
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
           )}
 

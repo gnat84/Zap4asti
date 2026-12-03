@@ -6,7 +6,7 @@ import { useBackButtonHandler } from '@/hooks/useBackButton'
 import { resolvePhotoUrls, resolveFileUrls, firstUrl } from '@/lib/utils'
 import { PartForm } from './PartForm'
 import { ImageViewer } from './ImageViewer'
-import { Pencil, Trash2, ExternalLink, FileText, Package } from 'lucide-react'
+import { Pencil, Trash2, ExternalLink, FileText, Package, BatteryCharging } from 'lucide-react'
 import type { Part } from '@/types'
 
 interface PartTableProps {
@@ -43,6 +43,7 @@ export function PartTable({ parts }: PartTableProps) {
           <thead>
             <tr className="border-b border-gray-200">
               <th className="text-left py-3 px-4 text-sm font-medium text-gray-500">Название</th>
+              <th className="text-left py-3 px-4 text-sm font-medium text-gray-500">Модель</th>
               <th className="text-left py-3 px-4 text-sm font-medium text-gray-500">Описание</th>
               <th className="text-left py-3 px-4 text-sm font-medium text-gray-500">Фото</th>
               <th className="text-left py-3 px-4 text-sm font-medium text-gray-500">Наличие</th>
@@ -65,10 +66,19 @@ export function PartTable({ parts }: PartTableProps) {
                   onClick={() => window.location.hash = `#/part/${part.id}`}
                 >
                   <td className="py-3 px-4 font-medium">
-                    <Link to={`/part/${part.id}`} className="text-blue-600 hover:text-blue-800 hover:underline">
-                      {part.name}
-                    </Link>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <Link to={`/part/${part.id}`} className="text-blue-600 hover:text-blue-800 hover:underline">
+                        {part.name}
+                      </Link>
+                      {part.is_ups && (
+                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-semibold rounded-full bg-blue-100 text-blue-800">
+                          <BatteryCharging className="w-3 h-3" />
+                          UPS
+                        </span>
+                      )}
+                    </div>
                   </td>
+                  <td className="py-3 px-4 text-sm text-gray-600">{part.model || '—'}</td>
                   <td className="py-3 px-4 text-sm text-gray-600 max-w-xs truncate">{part.description}</td>
                   <td className="py-3 px-4">
                     {firstPhoto && (
@@ -151,9 +161,22 @@ export function PartTable({ parts }: PartTableProps) {
                 )}
                 <div className="flex-1 min-w-0">
                   <div className="flex items-start justify-between gap-2">
-                    <Link to={`/part/${part.id}`} onClick={(e) => e.stopPropagation()} className="font-medium text-blue-600 hover:text-blue-800 truncate">
-                      {part.name}
-                    </Link>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <Link to={`/part/${part.id}`} onClick={(e) => e.stopPropagation()} className="font-medium text-blue-600 hover:text-blue-800 truncate">
+                          {part.name}
+                        </Link>
+                        {part.is_ups && (
+                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-semibold rounded-full bg-blue-100 text-blue-800 shrink-0">
+                            <BatteryCharging className="w-3 h-3" />
+                            UPS
+                          </span>
+                        )}
+                      </div>
+                      {part.model && (
+                        <p className="text-xs text-gray-500 mt-0.5 truncate">Модель: {part.model}</p>
+                      )}
+                    </div>
                     <span className={`shrink-0 px-2 py-0.5 text-xs rounded-full ${
                       part.in_stock
                         ? 'bg-green-100 text-green-800'

@@ -1,51 +1,65 @@
-import { useState, useRef, useEffect, useCallback } from 'react'
-import { supabase } from '@/lib/supabase'
+import { useState, useRef } from 'react'
 import { uploadToStorage } from '@/lib/storage'
 import { useAuth } from '@/hooks/useAuth'
 import { useCreatePart, useUpdatePart } from '@/hooks/useParts'
+import { useBatteryThresholds } from '@/hooks/useBatterySettings'
+import {
+  DEFAULT_BATTERY_THRESHOLDS,
+  getUserDisplayName,
+  syncBatteryMeasurements,
+  syncBatteryReplacements,
+} from '@/lib/batteries'
 import { resolvePhotoUrls, resolveFileUrls, firstUrl } from '@/lib/utils'
 import { CachedImg } from './CachedImg'
+import { AutocompleteInput } from './AutocompleteInput'
+import { UpsFieldsSection } from './UpsFieldsSection'
 import { X, Upload, FileText, Camera } from 'lucide-react'
+import type { BatteryMeasurement, BatteryReplacement, Part } from '@/types'
 
 interface PartFormProps {
   workshopId: string
   lineId: string
   onClose: () => void
-  initialData?: {
-    id: string
-    name: string
-    description: string | null
-    photo_url: string | null
-    photo_urls: string[] | null
-    file_url: string | null
-    file_urls: string[] | null
-    link: string | null
-    in_stock: boolean
-    inventory_number: string | null
-    storage_location: string | null
-    scheme_name: string | null
-  }
+  initialData?: Partial<Part> & { id: string; name: string }
 }
 
 export function PartForm({ workshopId, lineId, onClose, initialData }: PartFormProps) {
   const { user } = useAuth()
+  const { data: thresholds = DEFAULT_BATTERY_THRESHOLDS } = useBatteryThresholds()
+  const currentUserDisplay = getUserDisplayName(user)
+
+  const initialCount = initialData?.battery_count ?? null
   const [name, setName] = useState(initialData?.name ?? '')
+  const [model, setModel] = useState(initialData?.model ?? '')
   const [description, setDescription] = useState(initialData?.description ?? '')
   const [link, setLink] = useState(initialData?.link ?? '')
   const [inStock, setInStock] = useState(initialData?.in_stock ?? true)
   const [inventoryNumber, setInventoryNumber] = useState(initialData?.inventory_number ?? '')
   const [storageLocation, setStorageLocation] = useState(initialData?.storage_location ?? '')
   const [schemeName, setSchemeName] = useState(initialData?.scheme_name ?? '')
+  const [isUps, setIsUps] = useState(initialData?.is_ups ?? false)
+  const [batteryModel, setBatteryModel] = useState(initialData?.battery_model ?? '')
+  const [batterySize, setBatterySize] = useState(initialData?.battery_size ?? '')
+  const [batteryCountStr, setBatteryCountStr] = useState(
+    initialCount !== null && initialCount > 0 ? String(initialCount) : ''
+  )
+  const [replacements, setReplacements] = useState<BatteryReplacement[]>(() =>
+    initialCount && initialCount > 0
+      ? syncBatteryReplacements(initialCount, initialData?.battery_replacements)
+      : []
+  )
+  const [measurements, setMeasurements] = useState<BatteryMeasurement[]>(() =>
+    initialCount && initialCount > 0
+      ? syncBatteryMeasurements(initialCount, initialData?.battery_measurements)
+      : []
+  )
   const [photoUrls, setPhotoUrls] = useState<string[]>(resolvePhotoUrls(initialData ?? {}))
   const [fileUrls, setFileUrls] = useState<string[]>(resolveFileUrls(initialData ?? {}))
   const [error, setError] = useState('')
   const [uploading, setUploading] = useState(false)
-  const [suggestions, setSuggestions] = useState<string[]>([])
-  const [showSuggestions, setShowSuggestions] = useState(false)
   const photoRef = useRef<HTMLInputElement>(null)
   const cameraRef = useRef<HTMLInputElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
-  const nameRef = useRef<HTMLInputElement>(null)
 
   const createPart = useCreatePart()
   const updatePart = useUpdatePart()
@@ -101,47 +115,31 @@ export function PartForm({ workshopId, lineId, onClose, initialData }: PartFormP
     setFileUrls(prev => prev.filter((_, i) => i !== index))
   }
 
-  const searchSimilarNames = useCallback(async (query: string) => {
-    if (query.length < 2) {
-      setSuggestions([])
-      return
-    }
-    const { data } = await supabase
-      .from('parts')
-      .select('name')
-      .ilike('name', `%${query}%`)
-      .limit(5)
-    const names = [...new Set((data ?? []).map(p => p.name))]
-    setSuggestions(names)
-  }, [])
-
-  useEffect(() => {
-    if (!initialData && name.length >= 2) {
-      const timer = setTimeout(() => {
-        searchSimilarNames(name)
-      }, 300)
-      return () => clearTimeout(timer)
-    }
-    setSuggestions([])
-  }, [name, initialData, searchSimilarNames])
-
-  const handleNameChange = (value: string) => {
-    setName(value)
-    setShowSuggestions(true)
+  const handleBatteryCountChange = (raw: string) => {
+    setBatteryCountStr(raw)
+    const parsed = parseInt(raw, 10)
+    const count = Number.isFinite(parsed) && parsed > 0 ? Math.min(32, parsed) : 0
+    setReplacements((prev) => syncBatteryReplacements(count, prev))
+    setMeasurements((prev) => syncBatteryMeasurements(count, prev))
   }
 
-  const handleSelectSuggestion = (suggestion: string) => {
-    setName(suggestion)
-    setShowSuggestions(false)
-    setSuggestions([])
+  const handleToggleUps = (checked: boolean) => {
+    setIsUps(checked)
+    if (checked && !batteryCountStr) {
+      handleBatteryCountChange('2')
+    }
   }
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
     setError('')
 
+    const parsedCount = parseInt(batteryCountStr, 10)
+    const validCount = Number.isFinite(parsedCount) && parsedCount > 0 ? Math.min(32, parsedCount) : 0
+
     const basePayload = {
       name,
+      model: model.trim() || null,
       description: description || null,
       photo_url: firstUrl(photoUrls),
       photo_urls: photoUrls.length > 0 ? photoUrls : null,
@@ -152,6 +150,14 @@ export function PartForm({ workshopId, lineId, onClose, initialData }: PartFormP
       inventory_number: inStock ? (inventoryNumber || null) : null,
       storage_location: inStock ? (storageLocation || null) : null,
       scheme_name: schemeName || null,
+      is_ups: isUps,
+      battery_model: isUps ? (batteryModel.trim() || null) : null,
+      battery_size: isUps ? (batterySize.trim() || null) : null,
+      battery_count: isUps && validCount > 0 ? validCount : null,
+      battery_replacements:
+        isUps && validCount > 0 ? syncBatteryReplacements(validCount, replacements) : null,
+      battery_measurements:
+        isUps && validCount > 0 ? syncBatteryMeasurements(validCount, measurements) : null,
       workshop_id: workshopId,
       line_id: lineId,
     }
@@ -179,7 +185,7 @@ export function PartForm({ workshopId, lineId, onClose, initialData }: PartFormP
 
   return (
     <div className="fixed inset-0 bg-black/50 flex items-end sm:items-center justify-center z-50">
-      <div className="bg-white rounded-t-2xl sm:rounded-lg p-6 w-full sm:max-w-lg sm:m-4 max-h-[90vh] overflow-y-auto">
+      <div className={`bg-white rounded-t-2xl sm:rounded-lg p-6 w-full ${isUps ? 'sm:max-w-2xl' : 'sm:max-w-lg'} sm:m-4 max-h-[90vh] overflow-y-auto`}>
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-lg font-semibold">
             {initialData ? 'Редактировать запчасть' : 'Новая запчасть'}
@@ -194,34 +200,52 @@ export function PartForm({ workshopId, lineId, onClose, initialData }: PartFormP
               {error}
             </div>
           )}
-          <div className="relative">
-            <label className="block text-sm font-medium text-gray-700 mb-1">Название</label>
+          <AutocompleteInput
+            label="Название"
+            value={name}
+            onChange={setName}
+            fieldName="name"
+            enabled={!initialData}
+            required
+            autoFocus
+          />
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Модель</label>
             <input
-              ref={nameRef}
               type="text"
-              value={name}
-              onChange={(e) => handleNameChange(e.target.value)}
-              onFocus={() => setShowSuggestions(true)}
-              onBlur={() => setTimeout(() => setShowSuggestions(false), 200)}
+              value={model}
+              onChange={(e) => setModel(e.target.value)}
               className="w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-base"
-              required
-              autoFocus
             />
-            {showSuggestions && !initialData && suggestions.length > 0 && (
-              <div className="absolute z-10 w-full mt-1 bg-white border border-gray-200 rounded-lg shadow-lg max-h-48 overflow-y-auto">
-                {suggestions.map((suggestion, i) => (
-                  <button
-                    key={i}
-                    type="button"
-                    onMouseDown={() => handleSelectSuggestion(suggestion)}
-                    className="w-full px-3 py-2 text-left text-sm hover:bg-blue-50 hover:text-blue-700 truncate"
-                  >
-                    {suggestion}
-                  </button>
-                ))}
-              </div>
-            )}
           </div>
+          <div className="flex items-center gap-3">
+            <input
+              type="checkbox"
+              id="isUps"
+              checked={isUps}
+              onChange={(e) => handleToggleUps(e.target.checked)}
+              className="w-4 h-4 accent-blue-600"
+            />
+            <label htmlFor="isUps" className="text-sm font-medium text-gray-700">
+              UPS (источник бесперебойного питания)
+            </label>
+          </div>
+          {isUps && (
+            <UpsFieldsSection
+              batteryModel={batteryModel}
+              onBatteryModelChange={setBatteryModel}
+              batterySize={batterySize}
+              onBatterySizeChange={setBatterySize}
+              batteryCountStr={batteryCountStr}
+              onBatteryCountChange={handleBatteryCountChange}
+              replacements={replacements}
+              onReplacementsChange={setReplacements}
+              measurements={measurements}
+              onMeasurementsChange={setMeasurements}
+              currentUserDisplay={currentUserDisplay}
+              thresholds={thresholds}
+            />
+          )}
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">Описание</label>
             <textarea

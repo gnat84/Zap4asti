@@ -64,7 +64,7 @@ export function Layout() {
     const { data: parts } = await supabase
       .from('parts')
       .select('*, workshops(name), lines(name)')
-      .or(`name.ilike.%${query}%,description.ilike.%${query}%`)
+      .or(`name.ilike.%${query}%,model.ilike.%${query}%,description.ilike.%${query}%`)
       .order('name')
       .limit(20)
     const results = (parts ?? []).map(p => ({
@@ -180,7 +180,7 @@ export function Layout() {
                 type="text"
                 value={searchQuery}
                 onChange={e => setSearchQuery(e.target.value)}
-                placeholder="Название или описание..."
+                placeholder="Название, модель или описание..."
                 className="flex-1 px-3 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-base"
                 autoFocus
               />
@@ -205,7 +205,10 @@ export function Layout() {
                     onClick={() => setShowSearch(false)}
                     className="block p-3 bg-gray-50 rounded-lg hover:bg-gray-100"
                   >
-                    <p className="font-medium text-sm truncate">{part.name}</p>
+                    <p className="font-medium text-sm truncate">
+                      {part.name}
+                      {part.model ? ` (${part.model})` : ''}
+                    </p>
                     {part.description && (
                       <p className="text-xs text-gray-500 truncate mt-0.5">{part.description}</p>
                     )}
