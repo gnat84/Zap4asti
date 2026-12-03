@@ -33,7 +33,7 @@ export function PartForm({ workshopId, lineId, onClose, initialData }: PartFormP
   const [model, setModel] = useState(initialData?.model ?? '')
   const [description, setDescription] = useState(initialData?.description ?? '')
   const [link, setLink] = useState(initialData?.link ?? '')
-  const [inStock, setInStock] = useState(initialData?.in_stock ?? true)
+  const [inStock, setInStock] = useState(initialData?.in_stock ?? false)
   const [inventoryNumber, setInventoryNumber] = useState(initialData?.inventory_number ?? '')
   const [storageLocation, setStorageLocation] = useState(initialData?.storage_location ?? '')
   const [schemeName, setSchemeName] = useState(initialData?.scheme_name ?? '')
