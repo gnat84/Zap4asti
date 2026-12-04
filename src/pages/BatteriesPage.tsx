@@ -6,6 +6,7 @@ import { useBatteryThresholds, useUpdateBatteryThresholds } from '@/hooks/useBat
 import {
   DEFAULT_BATTERY_THRESHOLDS,
   aggregateBatteryGroups,
+  formatBatteryPlacement,
   validateBatteryThresholds,
   type BatteryStatus,
 } from '@/lib/batteries'
@@ -374,6 +375,11 @@ export function BatteriesPage() {
                               <span className="text-xs font-medium px-2 py-0.5 bg-gray-200/70 text-gray-700 rounded">
                                 {item.slotLabel}
                               </span>
+                              {item.batteryPlacement && (
+                                <span className="text-xs px-2 py-0.5 bg-blue-50 text-blue-700 rounded">
+                                  {formatBatteryPlacement(item.batteryPlacement)}
+                                </span>
+                              )}
                             </div>
                             <p className="text-xs text-gray-500 mt-0.5">
                               {item.workshopName} → {item.lineName}

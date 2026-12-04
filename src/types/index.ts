@@ -55,6 +55,8 @@ export interface BatteryMeasurement {
   residual_capacity: number | null
 }
 
+export type BatteryPlacement = 'internal' | 'external_block'
+
 export interface BatteryThresholds {
   good_min: number
   bad_min: number
@@ -75,6 +77,7 @@ export interface Part {
   storage_location: string | null
   scheme_name: string | null
   is_ups: boolean
+  battery_placement: BatteryPlacement | null
   battery_model: string | null
   battery_size: string | null
   battery_count: number | null

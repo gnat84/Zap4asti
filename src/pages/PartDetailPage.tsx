@@ -9,6 +9,7 @@ import { useBatteryThresholds } from '@/hooks/useBatterySettings'
 import {
   DEFAULT_BATTERY_THRESHOLDS,
   classifyBatteryCapacity,
+  formatBatteryPlacement,
   syncBatteryMeasurements,
   syncBatteryReplacements,
   type BatteryStatus,
@@ -177,6 +178,15 @@ export function PartDetailPage() {
                 <BatteryCharging className="w-4 h-4" />
                 <span>Параметры UPS и элементов питания</span>
               </div>
+
+              {part.battery_placement && (
+                <div className="text-sm">
+                  <span className="block text-xs text-gray-500">Размещение элементов питания</span>
+                  <span className="font-medium text-gray-900">
+                    {formatBatteryPlacement(part.battery_placement)}
+                  </span>
+                </div>
+              )}
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
                 <div>

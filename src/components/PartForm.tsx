@@ -14,7 +14,7 @@ import { CachedImg } from './CachedImg'
 import { AutocompleteInput } from './AutocompleteInput'
 import { UpsFieldsSection } from './UpsFieldsSection'
 import { X, Upload, FileText, Camera } from 'lucide-react'
-import type { BatteryMeasurement, BatteryReplacement, Part } from '@/types'
+import type { BatteryMeasurement, BatteryPlacement, BatteryReplacement, Part } from '@/types'
 
 interface PartFormProps {
   workshopId: string
@@ -38,6 +38,9 @@ export function PartForm({ workshopId, lineId, onClose, initialData }: PartFormP
   const [storageLocation, setStorageLocation] = useState(initialData?.storage_location ?? '')
   const [schemeName, setSchemeName] = useState(initialData?.scheme_name ?? '')
   const [isUps, setIsUps] = useState(initialData?.is_ups ?? false)
+  const [batteryPlacement, setBatteryPlacement] = useState<BatteryPlacement>(
+    initialData?.battery_placement ?? 'internal'
+  )
   const [batteryModel, setBatteryModel] = useState(initialData?.battery_model ?? '')
   const [batterySize, setBatterySize] = useState(initialData?.battery_size ?? '')
   const [batteryCountStr, setBatteryCountStr] = useState(
@@ -151,6 +154,7 @@ export function PartForm({ workshopId, lineId, onClose, initialData }: PartFormP
       storage_location: inStock ? (storageLocation || null) : null,
       scheme_name: schemeName || null,
       is_ups: isUps,
+      battery_placement: isUps ? batteryPlacement : null,
       battery_model: isUps ? (batteryModel.trim() || null) : null,
       battery_size: isUps ? (batterySize.trim() || null) : null,
       battery_count: isUps && validCount > 0 ? validCount : null,
@@ -209,15 +213,13 @@ export function PartForm({ workshopId, lineId, onClose, initialData }: PartFormP
             required
             autoFocus
           />
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Модель</label>
-            <input
-              type="text"
-              value={model}
-              onChange={(e) => setModel(e.target.value)}
-              className="w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-base"
-            />
-          </div>
+          <AutocompleteInput
+            label="Модель"
+            value={model}
+            onChange={setModel}
+            fieldName="model"
+            minChars={0}
+          />
           <div className="flex items-center gap-3">
             <input
               type="checkbox"
@@ -232,6 +234,8 @@ export function PartForm({ workshopId, lineId, onClose, initialData }: PartFormP
           </div>
           {isUps && (
             <UpsFieldsSection
+              batteryPlacement={batteryPlacement}
+              onBatteryPlacementChange={setBatteryPlacement}
               batteryModel={batteryModel}
               onBatteryModelChange={setBatteryModel}
               batterySize={batterySize}

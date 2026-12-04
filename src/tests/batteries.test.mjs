@@ -6,6 +6,7 @@ import {
   syncBatteryReplacements,
   syncBatteryMeasurements,
   classifyBatteryCapacity,
+  formatBatteryPlacement,
   validateBatteryThresholds,
   aggregateBatteryGroups,
 } from '../lib/batteries.ts'
@@ -144,4 +145,10 @@ test('aggregateBatteryGroups counts per size & model and sorts by size then mode
   assert.equal(result.groups[2].batteryModel, 'Delta HR 12-34')
   assert.equal(result.groups[2].good, 1)
   assert.equal(result.groups[2].bad, 1)
+})
+
+test('formatBatteryPlacement returns Russian label for internal and external_block', () => {
+  assert.equal(formatBatteryPlacement('internal'), 'Элементы питания в составе бесперебойника')
+  assert.equal(formatBatteryPlacement('external_block'), 'Элементы питания в отдельном блоке')
+  assert.equal(formatBatteryPlacement(null), '—')
 })

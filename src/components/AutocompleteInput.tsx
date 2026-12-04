@@ -5,8 +5,9 @@ interface AutocompleteInputProps {
   label: string
   value: string
   onChange: (value: string) => void
-  fieldName: 'name' | 'battery_model' | 'battery_size'
+  fieldName: 'name' | 'model' | 'battery_model' | 'battery_size'
   enabled?: boolean
+  minChars?: number
   placeholder?: string
   required?: boolean
   autoFocus?: boolean
@@ -18,6 +19,7 @@ export function AutocompleteInput({
   onChange,
   fieldName,
   enabled = true,
+  minChars = 2,
   placeholder,
   required = false,
   autoFocus = false,
@@ -28,17 +30,21 @@ export function AutocompleteInput({
   const fetchSuggestions = useCallback(
     async (query: string) => {
       const trimmed = query.trim()
-      if (!enabled || trimmed.length < 2) {
+      if (!enabled || trimmed.length < minChars) {
         setSuggestions([])
         return
       }
 
-      const { data, error } = await supabase
+      let req = supabase
         .from('parts')
         .select(fieldName)
-        .ilike(fieldName, `%${trimmed}%`)
         .not(fieldName, 'is', null)
-        .limit(30)
+
+      if (trimmed.length > 0) {
+        req = req.ilike(fieldName, `%${trimmed}%`)
+      }
+
+      const { data, error } = await req.limit(50)
 
       if (error || !data) {
         setSuggestions([])
@@ -57,27 +63,29 @@ export function AutocompleteInput({
       )
 
       unique.sort((a, b) => {
-        const aStarts = a.toLowerCase().startsWith(lower) ? 0 : 1
-        const bStarts = b.toLowerCase().startsWith(lower) ? 0 : 1
-        if (aStarts !== bStarts) return aStarts - bStarts
+        if (lower) {
+          const aStarts = a.toLowerCase().startsWith(lower) ? 0 : 1
+          const bStarts = b.toLowerCase().startsWith(lower) ? 0 : 1
+          if (aStarts !== bStarts) return aStarts - bStarts
+        }
         return a.localeCompare(b, 'ru', { numeric: true, sensitivity: 'base' })
       })
 
-      setSuggestions(unique.slice(0, 8))
+      setSuggestions(unique.slice(0, minChars === 0 ? 15 : 8))
     },
-    [enabled, fieldName]
+    [enabled, fieldName, minChars]
   )
 
   useEffect(() => {
-    if (!enabled || value.trim().length < 2) {
+    if (!enabled || value.trim().length < minChars) {
       setSuggestions([])
       return
     }
     const timer = setTimeout(() => {
       void fetchSuggestions(value)
-    }, 250)
+    }, 200)
     return () => clearTimeout(timer)
-  }, [value, enabled, fetchSuggestions])
+  }, [value, enabled, minChars, fetchSuggestions])
 
   return (
     <div className="relative">
@@ -89,7 +97,12 @@ export function AutocompleteInput({
           onChange(e.target.value)
           setShowSuggestions(true)
         }}
-        onFocus={() => setShowSuggestions(true)}
+        onFocus={() => {
+          setShowSuggestions(true)
+          if (minChars === 0 && suggestions.length === 0) {
+            void fetchSuggestions(value)
+          }
+        }}
         onBlur={() => setTimeout(() => setShowSuggestions(false), 200)}
         placeholder={placeholder}
         className="w-full px-3 py-2.5 border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 text-base"

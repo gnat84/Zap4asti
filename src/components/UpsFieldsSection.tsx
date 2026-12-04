@@ -1,9 +1,11 @@
 import { AutocompleteInput } from './AutocompleteInput'
-import { classifyBatteryCapacity, type BatteryStatus } from '@/lib/batteries'
-import type { BatteryMeasurement, BatteryReplacement, BatteryThresholds } from '@/types'
+import { BATTERY_PLACEMENT_LABELS, classifyBatteryCapacity, type BatteryStatus } from '@/lib/batteries'
+import type { BatteryMeasurement, BatteryPlacement, BatteryReplacement, BatteryThresholds } from '@/types'
 import { BatteryCharging, CalendarCheck } from 'lucide-react'
 
 interface UpsFieldsSectionProps {
+  batteryPlacement: BatteryPlacement
+  onBatteryPlacementChange: (v: BatteryPlacement) => void
   batteryModel: string
   onBatteryModelChange: (v: string) => void
   batterySize: string
@@ -34,6 +36,8 @@ function getTodayIsoDate(): string {
 }
 
 export function UpsFieldsSection({
+  batteryPlacement,
+  onBatteryPlacementChange,
   batteryModel,
   onBatteryModelChange,
   batterySize,
@@ -85,6 +89,25 @@ export function UpsFieldsSection({
       <div className="flex items-center gap-2 text-blue-800 font-semibold text-sm">
         <BatteryCharging className="w-4 h-4" />
         <span>Параметры UPS и элементов питания</span>
+      </div>
+
+      <div className="space-y-2 bg-white border border-blue-100 rounded-lg p-3">
+        <span className="block text-xs font-medium text-gray-500">Размещение элементов питания</span>
+        <div className="space-y-1.5">
+          {(['internal', 'external_block'] as const).map((option) => (
+            <label key={option} className="flex items-center gap-2.5 cursor-pointer text-sm text-gray-800">
+              <input
+                type="radio"
+                name="batteryPlacement"
+                value={option}
+                checked={batteryPlacement === option}
+                onChange={() => onBatteryPlacementChange(option)}
+                className="w-4 h-4 accent-blue-600"
+              />
+              <span>{BATTERY_PLACEMENT_LABELS[option]}</span>
+            </label>
+          ))}
+        </div>
       </div>
 
       <AutocompleteInput

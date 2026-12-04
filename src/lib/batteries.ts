@@ -1,10 +1,21 @@
 import type {
   BatteryMeasurement,
+  BatteryPlacement,
   BatteryReplacement,
   BatteryThresholds,
   Part,
   User,
 } from '@/types'
+
+export const BATTERY_PLACEMENT_LABELS: Record<BatteryPlacement, string> = {
+  internal: 'Элементы питания в составе бесперебойника',
+  external_block: 'Элементы питания в отдельном блоке',
+}
+
+export function formatBatteryPlacement(placement: BatteryPlacement | null | undefined): string {
+  if (!placement) return '—'
+  return BATTERY_PLACEMENT_LABELS[placement] ?? '—'
+}
 
 export const DEFAULT_BATTERY_THRESHOLDS: BatteryThresholds = {
   good_min: 30,
@@ -22,6 +33,7 @@ export interface BatterySlotDetail {
   partId: string
   partName: string
   partModel: string | null
+  batteryPlacement: BatteryPlacement | null
   workshopId: string
   workshopName: string
   lineId: string
@@ -198,6 +210,7 @@ export function aggregateBatteryGroups(
         partId: part.id,
         partName: part.name,
         partModel: part.model,
+        batteryPlacement: part.battery_placement ?? null,
         workshopId: part.workshop_id,
         workshopName: part.workshop_name || '—',
         lineId: part.line_id,
