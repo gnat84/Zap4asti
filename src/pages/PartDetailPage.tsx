@@ -19,7 +19,7 @@ import { ImageViewer } from '@/components/ImageViewer'
 import { CachedImg } from '@/components/CachedImg'
 import { PartForm } from '@/components/PartForm'
 import { AuditBlock } from '@/components/AuditBlock'
-import { FileText, ExternalLink, Package, Pencil, Trash2, X, BatteryCharging } from 'lucide-react'
+import { FileText, ExternalLink, Package, Pencil, Trash2, X, BatteryCharging, Battery } from 'lucide-react'
 import { useBackButtonHandler } from '@/hooks/useBackButton'
 
 export function PartDetailPage() {
@@ -75,11 +75,12 @@ export function PartDetailPage() {
 
   const photos = resolvePhotoUrls(part)
   const files = resolveFileUrls(part)
+  const hasPowerSource = part.is_ups || part.is_battery
   const upsCount = part.battery_count ?? 0
-  const upsReplacements = part.is_ups && upsCount > 0
+  const upsReplacements = hasPowerSource && upsCount > 0
     ? syncBatteryReplacements(upsCount, part.battery_replacements)
     : []
-  const upsMeasurements = part.is_ups && upsCount > 0
+  const upsMeasurements = hasPowerSource && upsCount > 0
     ? syncBatteryMeasurements(upsCount, part.battery_measurements)
     : []
 
@@ -108,6 +109,12 @@ export function PartDetailPage() {
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-semibold rounded-full bg-blue-100 text-blue-800">
                   <BatteryCharging className="w-3.5 h-3.5" />
                   UPS
+                </span>
+              )}
+              {part.is_battery && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-semibold rounded-full bg-teal-100 text-teal-800">
+                  <Battery className="w-3.5 h-3.5" />
+                  Батарейка
                 </span>
               )}
             </div>
@@ -172,14 +179,24 @@ export function PartDetailPage() {
             </div>
           )}
 
-          {part.is_ups && (
-            <div className="bg-blue-50/50 border border-blue-200 rounded-xl p-4 space-y-3">
-              <div className="flex items-center gap-2 text-blue-800 font-semibold text-sm">
-                <BatteryCharging className="w-4 h-4" />
-                <span>Параметры UPS и элементов питания</span>
+          {hasPowerSource && (
+            <div
+              className={`border rounded-xl p-4 space-y-3 ${
+                part.is_ups ? 'bg-blue-50/50 border-blue-200' : 'bg-teal-50/50 border-teal-200'
+              }`}
+            >
+              <div
+                className={`flex items-center gap-2 font-semibold text-sm ${
+                  part.is_ups ? 'text-blue-800' : 'text-teal-800'
+                }`}
+              >
+                {part.is_ups ? <BatteryCharging className="w-4 h-4" /> : <Battery className="w-4 h-4" />}
+                <span>
+                  {part.is_ups ? 'Параметры UPS и элементов питания' : 'Параметры батарейки'}
+                </span>
               </div>
 
-              {part.battery_placement && (
+              {part.is_ups && part.battery_placement && (
                 <div className="text-sm">
                   <span className="block text-xs text-gray-500">Размещение элементов питания</span>
                   <span className="font-medium text-gray-900">
@@ -188,15 +205,17 @@ export function PartDetailPage() {
                 </div>
               )}
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
+              <div className={`grid grid-cols-1 ${part.is_ups ? 'sm:grid-cols-3' : 'sm:grid-cols-2'} gap-3 text-sm`}>
                 <div>
                   <span className="block text-xs text-gray-500">Модель элемента питания</span>
                   <span className="font-medium text-gray-900">{part.battery_model || '—'}</span>
                 </div>
-                <div>
-                  <span className="block text-xs text-gray-500">Размер (ДхШхВ) мм</span>
-                  <span className="font-medium text-gray-900">{part.battery_size || '—'}</span>
-                </div>
+                {part.is_ups && (
+                  <div>
+                    <span className="block text-xs text-gray-500">Размер (ДхШхВ) мм</span>
+                    <span className="font-medium text-gray-900">{part.battery_size || '—'}</span>
+                  </div>
+                )}
                 <div>
                   <span className="block text-xs text-gray-500">Количество элементов питания</span>
                   <span className="font-medium text-gray-900">{part.battery_count ?? '—'}</span>

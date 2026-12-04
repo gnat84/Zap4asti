@@ -1,9 +1,10 @@
 import { AutocompleteInput } from './AutocompleteInput'
 import { BATTERY_PLACEMENT_LABELS, classifyBatteryCapacity, type BatteryStatus } from '@/lib/batteries'
 import type { BatteryMeasurement, BatteryPlacement, BatteryReplacement, BatteryThresholds } from '@/types'
-import { BatteryCharging, CalendarCheck } from 'lucide-react'
+import { Battery, BatteryCharging, CalendarCheck } from 'lucide-react'
 
 interface UpsFieldsSectionProps {
+  mode: 'ups' | 'battery'
   batteryPlacement: BatteryPlacement
   onBatteryPlacementChange: (v: BatteryPlacement) => void
   batteryModel: string
@@ -36,6 +37,7 @@ function getTodayIsoDate(): string {
 }
 
 export function UpsFieldsSection({
+  mode,
   batteryPlacement,
   onBatteryPlacementChange,
   batteryModel,
@@ -84,31 +86,45 @@ export function UpsFieldsSection({
     })
   }
 
+  const isUps = mode === 'ups'
+
   return (
-    <div className="bg-blue-50/50 border border-blue-200 rounded-xl p-4 space-y-4">
-      <div className="flex items-center gap-2 text-blue-800 font-semibold text-sm">
-        <BatteryCharging className="w-4 h-4" />
-        <span>Параметры UPS и элементов питания</span>
+    <div
+      className={`border rounded-xl p-4 space-y-4 ${
+        isUps ? 'bg-blue-50/50 border-blue-200' : 'bg-teal-50/50 border-teal-200'
+      }`}
+    >
+      <div
+        className={`flex items-center gap-2 font-semibold text-sm ${
+          isUps ? 'text-blue-800' : 'text-teal-800'
+        }`}
+      >
+        {isUps ? <BatteryCharging className="w-4 h-4" /> : <Battery className="w-4 h-4" />}
+        <span>
+          {isUps ? 'Параметры UPS и элементов питания' : 'Параметры батарейки'}
+        </span>
       </div>
 
-      <div className="space-y-2 bg-white border border-blue-100 rounded-lg p-3">
-        <span className="block text-xs font-medium text-gray-500">Размещение элементов питания</span>
-        <div className="space-y-1.5">
-          {(['internal', 'external_block'] as const).map((option) => (
-            <label key={option} className="flex items-center gap-2.5 cursor-pointer text-sm text-gray-800">
-              <input
-                type="radio"
-                name="batteryPlacement"
-                value={option}
-                checked={batteryPlacement === option}
-                onChange={() => onBatteryPlacementChange(option)}
-                className="w-4 h-4 accent-blue-600"
-              />
-              <span>{BATTERY_PLACEMENT_LABELS[option]}</span>
-            </label>
-          ))}
+      {isUps && (
+        <div className="space-y-2 bg-white border border-blue-100 rounded-lg p-3">
+          <span className="block text-xs font-medium text-gray-500">Размещение элементов питания</span>
+          <div className="space-y-1.5">
+            {(['internal', 'external_block'] as const).map((option) => (
+              <label key={option} className="flex items-center gap-2.5 cursor-pointer text-sm text-gray-800">
+                <input
+                  type="radio"
+                  name="batteryPlacement"
+                  value={option}
+                  checked={batteryPlacement === option}
+                  onChange={() => onBatteryPlacementChange(option)}
+                  className="w-4 h-4 accent-blue-600"
+                />
+                <span>{BATTERY_PLACEMENT_LABELS[option]}</span>
+              </label>
+            ))}
+          </div>
         </div>
-      </div>
+      )}
 
       <AutocompleteInput
         label="Модель элемента питания"
@@ -118,13 +134,15 @@ export function UpsFieldsSection({
         placeholder="Например: HR 1234W"
       />
 
-      <AutocompleteInput
-        label="Размер элемента питания (ДхШхВ) мм"
-        value={batterySize}
-        onChange={onBatterySizeChange}
-        fieldName="battery_size"
-        placeholder="Например: 151x65x94"
-      />
+      {isUps && (
+        <AutocompleteInput
+          label="Размер элемента питания (ДхШхВ) мм"
+          value={batterySize}
+          onChange={onBatterySizeChange}
+          fieldName="battery_size"
+          placeholder="Например: 151x65x94"
+        />
+      )}
 
       <div>
         <label className="block text-sm font-medium text-gray-700 mb-1">
@@ -136,7 +154,7 @@ export function UpsFieldsSection({
           max={32}
           value={batteryCountStr}
           onChange={(e) => onBatteryCountChange(e.target.value)}
-          placeholder="Например: 2"
+          placeholder={isUps ? 'Например: 2' : '1'}
           className="w-full px-3 py-2.5 border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 text-base"
         />
       </div>

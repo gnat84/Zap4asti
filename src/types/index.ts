@@ -77,6 +77,7 @@ export interface Part {
   storage_location: string | null
   scheme_name: string | null
   is_ups: boolean
+  is_battery: boolean
   battery_placement: BatteryPlacement | null
   battery_model: string | null
   battery_size: string | null

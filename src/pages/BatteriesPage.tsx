@@ -8,6 +8,7 @@ import {
   aggregateBatteryGroups,
   formatBatteryPlacement,
   validateBatteryThresholds,
+  type BatteryCategoryFilter,
   type BatteryStatus,
 } from '@/lib/batteries'
 import { formatDate } from '@/lib/utils'
@@ -36,6 +37,7 @@ export function BatteriesPage() {
   const { data: thresholds = DEFAULT_BATTERY_THRESHOLDS } = useBatteryThresholds()
   const updateThresholds = useUpdateBatteryThresholds()
 
+  const [categoryFilter, setCategoryFilter] = useState<BatteryCategoryFilter>('all')
   const [statusFilter, setStatusFilter] = useState<FilterStatus>('all')
   const [search, setSearch] = useState('')
   const [expandedKeys, setExpandedKeys] = useState<Record<string, boolean>>({})
@@ -51,9 +53,19 @@ export function BatteriesPage() {
     setBadMinInput(String(thresholds.bad_min))
   }, [thresholds.good_min, thresholds.bad_min])
 
+  const categoryCounts = useMemo(() => {
+    let ups = 0
+    let battery = 0
+    for (const p of upsParts) {
+      if (p.is_ups) ups += 1
+      else if (p.is_battery) battery += 1
+    }
+    return { all: ups + battery, ups, battery }
+  }, [upsParts])
+
   const { groups, totals } = useMemo(
-    () => aggregateBatteryGroups(upsParts, thresholds),
-    [upsParts, thresholds]
+    () => aggregateBatteryGroups(upsParts, thresholds, categoryFilter),
+    [upsParts, thresholds, categoryFilter]
   )
 
   const filteredGroups = useMemo(() => {
@@ -124,7 +136,7 @@ export function BatteriesPage() {
           <div>
             <h2 className="text-xl md:text-2xl font-bold">Аккумуляторы</h2>
             <p className="text-xs text-gray-500">
-              Сводка по элементам питания из карточек UPS ({totals.upsCount} устр.)
+              Сводка по элементам питания ({totals.deviceCount} устр.)
             </p>
           </div>
         </div>
@@ -217,6 +229,30 @@ export function BatteriesPage() {
           </div>
         </form>
       )}
+
+      {/* Переключатель Все / UPS / Батарейки */}
+      <div className="flex flex-wrap gap-2 mb-4">
+        {(
+          [
+            { key: 'all', label: `Все (${categoryCounts.all})` },
+            { key: 'ups', label: `UPS (${categoryCounts.ups})` },
+            { key: 'battery', label: `Батарейки (${categoryCounts.battery})` },
+          ] as const
+        ).map((tab) => (
+          <button
+            key={tab.key}
+            type="button"
+            onClick={() => setCategoryFilter(tab.key)}
+            className={`px-3.5 py-1.5 rounded-lg text-sm font-medium border transition-colors ${
+              categoryFilter === tab.key
+                ? 'bg-blue-600 border-blue-600 text-white'
+                : 'bg-white border-gray-200 text-gray-700 hover:bg-gray-50'
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
 
       {/* Сводные карточки */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
@@ -329,7 +365,7 @@ export function BatteriesPage() {
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
                         <span className="font-semibold text-gray-900 text-sm md:text-base">
-                          {group.batterySize} мм
+                          {group.batterySize === 'Не указан' ? 'Без размера' : `${group.batterySize} мм`}
                         </span>
                         <span className="text-sm text-blue-700 font-medium">
                           {group.batteryModel}
@@ -372,6 +408,15 @@ export function BatteriesPage() {
                                 {item.partName}
                                 {item.partModel ? ` (${item.partModel})` : ''}
                               </Link>
+                              <span
+                                className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${
+                                  item.sourceKind === 'ups'
+                                    ? 'bg-blue-100 text-blue-800'
+                                    : 'bg-teal-100 text-teal-800'
+                                }`}
+                              >
+                                {item.sourceKind === 'ups' ? 'UPS' : 'Батарейка'}
+                              </span>
                               <span className="text-xs font-medium px-2 py-0.5 bg-gray-200/70 text-gray-700 rounded">
                                 {item.slotLabel}
                               </span>

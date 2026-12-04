@@ -152,3 +152,66 @@ test('formatBatteryPlacement returns Russian label for internal and external_blo
   assert.equal(formatBatteryPlacement('external_block'), 'Элементы питания в отдельном блоке')
   assert.equal(formatBatteryPlacement(null), '—')
 })
+
+test('aggregateBatteryGroups separates and filters all / ups / battery', () => {
+  const parts = [
+    {
+      id: 'u1',
+      name: 'ИБП 1',
+      model: 'APC',
+      is_ups: true,
+      is_battery: false,
+      battery_placement: 'internal',
+      battery_model: 'Delta 12-7',
+      battery_size: '151x65x94',
+      battery_count: 2,
+      battery_measurements: [
+        { slot_index: 0, slot_label: 'Левый', voltage: 12.6, residual_capacity: 80 },
+        { slot_index: 1, slot_label: 'Правый', voltage: 12.5, residual_capacity: 75 },
+      ],
+      battery_replacements: null,
+      workshop_id: 'w1',
+      workshop_name: 'Цех 1',
+      line_id: 'l1',
+      line_name: 'Линия 1',
+    },
+    {
+      id: 'b1',
+      name: 'ПЛК контроллер',
+      model: 'Siemens S7',
+      is_ups: false,
+      is_battery: true,
+      battery_placement: null,
+      battery_model: 'CR2032',
+      battery_size: null,
+      battery_count: 1,
+      battery_measurements: [
+        { slot_index: 0, slot_label: 'АКБ №1', voltage: 2.7, residual_capacity: 15 },
+      ],
+      battery_replacements: null,
+      workshop_id: 'w1',
+      workshop_name: 'Цех 1',
+      line_id: 'l2',
+      line_name: 'Линия 2',
+    },
+  ]
+
+  const allRes = aggregateBatteryGroups(parts, DEFAULT_BATTERY_THRESHOLDS, 'all')
+  assert.equal(allRes.totals.deviceCount, 2)
+  assert.equal(allRes.totals.upsCount, 1)
+  assert.equal(allRes.totals.batteryCount, 1)
+  assert.equal(allRes.totals.total, 3)
+  assert.equal(allRes.totals.good, 2)
+  assert.equal(allRes.totals.critical, 1)
+
+  const upsOnly = aggregateBatteryGroups(parts, DEFAULT_BATTERY_THRESHOLDS, 'ups')
+  assert.equal(upsOnly.totals.deviceCount, 1)
+  assert.equal(upsOnly.totals.total, 2)
+  assert.equal(upsOnly.groups[0].items[0].sourceKind, 'ups')
+
+  const batOnly = aggregateBatteryGroups(parts, DEFAULT_BATTERY_THRESHOLDS, 'battery')
+  assert.equal(batOnly.totals.deviceCount, 1)
+  assert.equal(batOnly.totals.total, 1)
+  assert.equal(batOnly.groups[0].batterySize, 'Не указан')
+  assert.equal(batOnly.groups[0].items[0].sourceKind, 'battery')
+})

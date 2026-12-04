@@ -23,6 +23,8 @@ export const DEFAULT_BATTERY_THRESHOLDS: BatteryThresholds = {
 }
 
 export type BatteryStatus = 'good' | 'bad' | 'critical' | 'unknown'
+export type PowerSourceKind = 'ups' | 'battery'
+export type BatteryCategoryFilter = 'all' | PowerSourceKind
 
 export interface UpsPartWithLocation extends Part {
   workshop_name?: string
@@ -33,6 +35,7 @@ export interface BatterySlotDetail {
   partId: string
   partName: string
   partModel: string | null
+  sourceKind: PowerSourceKind
   batteryPlacement: BatteryPlacement | null
   workshopId: string
   workshopName: string
@@ -68,6 +71,8 @@ export interface BatteryAggregationResult {
     critical: number
     unknown: number
     upsCount: number
+    batteryCount: number
+    deviceCount: number
   }
 }
 
@@ -152,7 +157,8 @@ function compareGroupField(a: string, b: string, emptyPlaceholder: string): numb
 
 export function aggregateBatteryGroups(
   parts: UpsPartWithLocation[],
-  thresholds: BatteryThresholds = DEFAULT_BATTERY_THRESHOLDS
+  thresholds: BatteryThresholds = DEFAULT_BATTERY_THRESHOLDS,
+  categoryFilter: BatteryCategoryFilter = 'all'
 ): BatteryAggregationResult {
   const groupMap = new Map<string, BatteryGroupSummary>()
   const totals = {
@@ -162,11 +168,25 @@ export function aggregateBatteryGroups(
     critical: 0,
     unknown: 0,
     upsCount: 0,
+    batteryCount: 0,
+    deviceCount: 0,
   }
 
   for (const part of parts) {
-    if (!part.is_ups) continue
-    totals.upsCount += 1
+    const sourceKind: PowerSourceKind | null = part.is_ups
+      ? 'ups'
+      : part.is_battery
+        ? 'battery'
+        : null
+    if (!sourceKind) continue
+    if (categoryFilter !== 'all' && sourceKind !== categoryFilter) continue
+
+    if (sourceKind === 'ups') {
+      totals.upsCount += 1
+    } else {
+      totals.batteryCount += 1
+    }
+    totals.deviceCount += 1
 
     const slotCount =
       part.battery_count !== null && part.battery_count !== undefined
@@ -175,7 +195,7 @@ export function aggregateBatteryGroups(
 
     if (slotCount === 0) continue
 
-    const sizeLabel = part.battery_size?.trim() || 'Не указан'
+    const sizeLabel = sourceKind === 'ups' ? (part.battery_size?.trim() || 'Не указан') : 'Не указан'
     const modelLabel = part.battery_model?.trim() || 'Не указана'
     const groupKey = `${sizeLabel.toLowerCase()}|||${modelLabel.toLowerCase()}`
 
@@ -210,7 +230,8 @@ export function aggregateBatteryGroups(
         partId: part.id,
         partName: part.name,
         partModel: part.model,
-        batteryPlacement: part.battery_placement ?? null,
+        sourceKind,
+        batteryPlacement: sourceKind === 'ups' ? (part.battery_placement ?? null) : null,
         workshopId: part.workshop_id,
         workshopName: part.workshop_name || '—',
         lineId: part.line_id,

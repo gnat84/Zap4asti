@@ -38,6 +38,7 @@ export function PartForm({ workshopId, lineId, onClose, initialData }: PartFormP
   const [storageLocation, setStorageLocation] = useState(initialData?.storage_location ?? '')
   const [schemeName, setSchemeName] = useState(initialData?.scheme_name ?? '')
   const [isUps, setIsUps] = useState(initialData?.is_ups ?? false)
+  const [isBattery, setIsBattery] = useState(initialData?.is_battery ?? false)
   const [batteryPlacement, setBatteryPlacement] = useState<BatteryPlacement>(
     initialData?.battery_placement ?? 'internal'
   )
@@ -128,8 +129,23 @@ export function PartForm({ workshopId, lineId, onClose, initialData }: PartFormP
 
   const handleToggleUps = (checked: boolean) => {
     setIsUps(checked)
-    if (checked && !batteryCountStr) {
-      handleBatteryCountChange('2')
+    if (checked) {
+      const wasBattery = isBattery
+      setIsBattery(false)
+      if (!batteryCountStr || (wasBattery && !initialData?.is_ups)) {
+        handleBatteryCountChange('2')
+      }
+    }
+  }
+
+  const handleToggleBattery = (checked: boolean) => {
+    setIsBattery(checked)
+    if (checked) {
+      const wasUps = isUps
+      setIsUps(false)
+      if (!batteryCountStr || (wasUps && !initialData?.is_battery)) {
+        handleBatteryCountChange('1')
+      }
     }
   }
 
@@ -137,6 +153,7 @@ export function PartForm({ workshopId, lineId, onClose, initialData }: PartFormP
     e.preventDefault()
     setError('')
 
+    const hasPowerSource = isUps || isBattery
     const parsedCount = parseInt(batteryCountStr, 10)
     const validCount = Number.isFinite(parsedCount) && parsedCount > 0 ? Math.min(32, parsedCount) : 0
 
@@ -154,14 +171,15 @@ export function PartForm({ workshopId, lineId, onClose, initialData }: PartFormP
       storage_location: inStock ? (storageLocation || null) : null,
       scheme_name: schemeName || null,
       is_ups: isUps,
+      is_battery: isBattery,
       battery_placement: isUps ? batteryPlacement : null,
-      battery_model: isUps ? (batteryModel.trim() || null) : null,
+      battery_model: hasPowerSource ? (batteryModel.trim() || null) : null,
       battery_size: isUps ? (batterySize.trim() || null) : null,
-      battery_count: isUps && validCount > 0 ? validCount : null,
+      battery_count: hasPowerSource && validCount > 0 ? validCount : null,
       battery_replacements:
-        isUps && validCount > 0 ? syncBatteryReplacements(validCount, replacements) : null,
+        hasPowerSource && validCount > 0 ? syncBatteryReplacements(validCount, replacements) : null,
       battery_measurements:
-        isUps && validCount > 0 ? syncBatteryMeasurements(validCount, measurements) : null,
+        hasPowerSource && validCount > 0 ? syncBatteryMeasurements(validCount, measurements) : null,
       workshop_id: workshopId,
       line_id: lineId,
     }
@@ -189,7 +207,7 @@ export function PartForm({ workshopId, lineId, onClose, initialData }: PartFormP
 
   return (
     <div className="fixed inset-0 bg-black/50 flex items-end sm:items-center justify-center z-50">
-      <div className={`bg-white rounded-t-2xl sm:rounded-lg p-6 w-full ${isUps ? 'sm:max-w-2xl' : 'sm:max-w-lg'} sm:m-4 max-h-[90vh] overflow-y-auto`}>
+      <div className={`bg-white rounded-t-2xl sm:rounded-lg p-6 w-full ${isUps || isBattery ? 'sm:max-w-2xl' : 'sm:max-w-lg'} sm:m-4 max-h-[90vh] overflow-y-auto`}>
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-lg font-semibold">
             {initialData ? 'Редактировать запчасть' : 'Новая запчасть'}
@@ -220,20 +238,31 @@ export function PartForm({ workshopId, lineId, onClose, initialData }: PartFormP
             fieldName="model"
             minChars={0}
           />
-          <div className="flex items-center gap-3">
-            <input
-              type="checkbox"
-              id="isUps"
-              checked={isUps}
-              onChange={(e) => handleToggleUps(e.target.checked)}
-              className="w-4 h-4 accent-blue-600"
-            />
-            <label htmlFor="isUps" className="text-sm font-medium text-gray-700">
-              UPS (источник бесперебойного питания)
+          <div className="flex flex-wrap items-center gap-5">
+            <label htmlFor="isUps" className="flex items-center gap-2.5 cursor-pointer text-sm font-medium text-gray-700">
+              <input
+                type="checkbox"
+                id="isUps"
+                checked={isUps}
+                onChange={(e) => handleToggleUps(e.target.checked)}
+                className="w-4 h-4 accent-blue-600"
+              />
+              <span>UPS</span>
+            </label>
+            <label htmlFor="isBattery" className="flex items-center gap-2.5 cursor-pointer text-sm font-medium text-gray-700">
+              <input
+                type="checkbox"
+                id="isBattery"
+                checked={isBattery}
+                onChange={(e) => handleToggleBattery(e.target.checked)}
+                className="w-4 h-4 accent-teal-600"
+              />
+              <span>Батарейка</span>
             </label>
           </div>
-          {isUps && (
+          {(isUps || isBattery) && (
             <UpsFieldsSection
+              mode={isUps ? 'ups' : 'battery'}
               batteryPlacement={batteryPlacement}
               onBatteryPlacementChange={setBatteryPlacement}
               batteryModel={batteryModel}

@@ -6,7 +6,7 @@ import { useBackButtonHandler } from '@/hooks/useBackButton'
 import { resolvePhotoUrls, resolveFileUrls, firstUrl } from '@/lib/utils'
 import { PartForm } from './PartForm'
 import { ImageViewer } from './ImageViewer'
-import { Pencil, Trash2, ExternalLink, FileText, Package, BatteryCharging } from 'lucide-react'
+import { Pencil, Trash2, ExternalLink, FileText, Package, BatteryCharging, Battery } from 'lucide-react'
 import type { Part } from '@/types'
 
 interface PartTableProps {
@@ -74,6 +74,12 @@ export function PartTable({ parts }: PartTableProps) {
                         <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-semibold rounded-full bg-blue-100 text-blue-800">
                           <BatteryCharging className="w-3 h-3" />
                           UPS
+                        </span>
+                      )}
+                      {part.is_battery && (
+                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-semibold rounded-full bg-teal-100 text-teal-800">
+                          <Battery className="w-3 h-3" />
+                          Батарейка
                         </span>
                       )}
                     </div>
@@ -170,6 +176,12 @@ export function PartTable({ parts }: PartTableProps) {
                           <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-semibold rounded-full bg-blue-100 text-blue-800 shrink-0">
                             <BatteryCharging className="w-3 h-3" />
                             UPS
+                          </span>
+                        )}
+                        {part.is_battery && (
+                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-semibold rounded-full bg-teal-100 text-teal-800 shrink-0">
+                            <Battery className="w-3 h-3" />
+                            Батарейка
                           </span>
                         )}
                       </div>

@@ -16,13 +16,24 @@ export function useUpsParts() {
   return useQuery({
     queryKey: partKeys.ups(),
     queryFn: async () => {
-      const { data, error } = await supabase
+      let { data, error } = await supabase
         .from('parts')
         .select('*, workshops(name), lines(name)')
-        .eq('is_ups', true)
+        .or('is_ups.eq.true,is_battery.eq.true')
         .order('battery_size', { ascending: true, nullsFirst: false })
         .order('battery_model', { ascending: true, nullsFirst: false })
-      if (error) throw error
+      if (error) {
+        // Fallback if migration 025 (is_battery) is not applied yet
+        const fallback = await supabase
+          .from('parts')
+          .select('*, workshops(name), lines(name)')
+          .eq('is_ups', true)
+          .order('battery_size', { ascending: true, nullsFirst: false })
+          .order('battery_model', { ascending: true, nullsFirst: false })
+        if (fallback.error) throw fallback.error
+        data = fallback.data
+        error = null
+      }
       return (data ?? []).map((row) => {
         const typed = row as Part & { workshops?: { name?: string } | null; lines?: { name?: string } | null }
         return {
