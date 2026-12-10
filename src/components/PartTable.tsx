@@ -6,7 +6,8 @@ import { useBackButtonHandler } from '@/hooks/useBackButton'
 import { resolvePhotoUrls, resolveFileUrls, firstUrl } from '@/lib/utils'
 import { PartForm } from './PartForm'
 import { ImageViewer } from './ImageViewer'
-import { Pencil, Trash2, ExternalLink, FileText, Package, BatteryCharging, Battery } from 'lucide-react'
+import { BranchPickerModal } from './BranchPickerModal'
+import { Pencil, Trash2, ExternalLink, FileText, Package, BatteryCharging, Battery, Copy } from 'lucide-react'
 import type { Part } from '@/types'
 
 interface PartTableProps {
@@ -16,6 +17,7 @@ interface PartTableProps {
 export function PartTable({ parts }: PartTableProps) {
   const { isAdmin } = useAuth()
   const [editingPart, setEditingPart] = useState<Part | null>(null)
+  const [copyingPart, setCopyingPart] = useState<Part | null>(null)
   const [viewImage, setViewImage] = useState<string | null>(null)
   const deletePart = useDeletePart()
 
@@ -126,11 +128,18 @@ export function PartTable({ parts }: PartTableProps) {
                   {isAdmin && <td className="py-3 px-4 text-sm text-gray-500">{part.updated_by}</td>}
                   <td className="py-3 px-4" onClick={e => e.stopPropagation()}>
                     <div className="flex gap-2">
-                      <button onClick={() => setEditingPart(part)} className="text-gray-500 hover:text-gray-700">
+                      <button
+                        onClick={() => setCopyingPart(part)}
+                        className="text-gray-500 hover:text-gray-700"
+                        title="Копировать запчасть"
+                      >
+                        <Copy className="w-4 h-4" />
+                      </button>
+                      <button onClick={() => setEditingPart(part)} className="text-gray-500 hover:text-gray-700" title="Редактировать">
                         <Pencil className="w-4 h-4" />
                       </button>
                       {isAdmin && (
-                        <button onClick={() => handleDelete(part)} className="text-red-500 hover:text-red-700">
+                        <button onClick={() => handleDelete(part)} className="text-red-500 hover:text-red-700" title="Удалить">
                           <Trash2 className="w-4 h-4" />
                         </button>
                       )}
@@ -235,6 +244,13 @@ export function PartTable({ parts }: PartTableProps) {
                     )}
                     <div className="flex-1" />
                     <button
+                      onClick={(e) => { e.stopPropagation(); setCopyingPart(part) }}
+                      className="p-2 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-md"
+                      title="Копировать запчасть"
+                    >
+                      <Copy className="w-4 h-4" />
+                    </button>
+                    <button
                       onClick={(e) => { e.stopPropagation(); setEditingPart(part) }}
                       className="p-2 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-md"
                     >
@@ -262,6 +278,13 @@ export function PartTable({ parts }: PartTableProps) {
           lineId={editingPart.line_id}
           initialData={editingPart}
           onClose={() => setEditingPart(null)}
+        />
+      )}
+      {copyingPart && (
+        <BranchPickerModal
+          mode="copy-part"
+          part={copyingPart}
+          onClose={() => setCopyingPart(null)}
         />
       )}
       {viewImage && (

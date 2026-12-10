@@ -10,6 +10,7 @@ import { useBackButtonHandler } from '@/hooks/useBackButton'
 export function DashboardPage() {
   const [showForm, setShowForm] = useState(false)
   const [linesCount, setLinesCount] = useState<Record<string, number>>({})
+  const [sectionsCount, setSectionsCount] = useState<Record<string, number>>({})
   const { isAdmin } = useAuth()
   const { data: workshops = [], isLoading } = useWorkshops()
   const deleteWorkshop = useDeleteWorkshop()
@@ -17,24 +18,32 @@ export function DashboardPage() {
   useBackButtonHandler(showForm, () => setShowForm(false))
 
   useEffect(() => {
-    const fetchLinesCount = async () => {
-      const { data } = await supabase
-        .from('lines')
-        .select('workshop_id')
-      if (data) {
+    const fetchCounts = async () => {
+      const [{ data: linesData }, { data: sectionsData }] = await Promise.all([
+        supabase.from('lines').select('workshop_id'),
+        supabase.from('sections').select('workshop_id'),
+      ])
+      if (linesData) {
         const counts: Record<string, number> = {}
-        data.forEach((line) => {
+        linesData.forEach((line) => {
           counts[line.workshop_id] = (counts[line.workshop_id] || 0) + 1
         })
         setLinesCount(counts)
       }
+      if (sectionsData) {
+        const sCounts: Record<string, number> = {}
+        sectionsData.forEach((section) => {
+          sCounts[section.workshop_id] = (sCounts[section.workshop_id] || 0) + 1
+        })
+        setSectionsCount(sCounts)
+      }
     }
-    fetchLinesCount()
+    fetchCounts()
   }, [])
 
   const handleDelete = (id: string, name: string) => {
-    if ((linesCount[id] || 0) > 0) {
-      alert('Сначала удалите все линии из этого цеха')
+    if ((linesCount[id] || 0) > 0 || (sectionsCount[id] || 0) > 0) {
+      alert('Сначала удалите все участки и линии из этого цеха')
       return
     }
     if (!confirm(`Удалить цех «${name}»? Все линии и запчасти будут удалены.`)) return

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useRef } from 'react'
 import { useAuth } from '@/hooks/useAuth'
 import { Navigate } from 'react-router-dom'
 import { Breadcrumb } from '@/components/Breadcrumb'
@@ -14,6 +14,7 @@ import {
 } from '@/hooks/useUsers'
 import { Users, Shield, ShieldOff, Plus, Key, Trash2, Pencil, X, UserX, UserCheck } from 'lucide-react'
 import { useBackButtonHandler } from '@/hooks/useBackButton'
+import { useUnsavedClose } from '@/hooks/useUnsavedClose'
 import { formatDate } from '@/lib/utils'
 
 export function AdminPage() {
@@ -309,6 +310,19 @@ function UserModal({ initialData, onClose }: UserModalProps) {
   const [role, setRole] = useState(initialData?.role ?? 'user')
   const [error, setError] = useState('')
 
+  const initialSnapshotRef = useRef(
+    JSON.stringify({
+      firstName: initialData?.first_name ?? '',
+      lastName: initialData?.last_name ?? '',
+      email: initialData?.email ?? '',
+      password: '',
+      role: initialData?.role ?? 'user',
+    })
+  )
+  const isDirty =
+    JSON.stringify({ firstName, lastName, email, password, role }) !== initialSnapshotRef.current
+  const requestClose = useUnsavedClose(isDirty, onClose)
+
   const createUserMutation = useCreateUser()
   const updateUserMutation = useUpdateUser()
 
@@ -356,7 +370,7 @@ function UserModal({ initialData, onClose }: UserModalProps) {
           <h2 className="text-lg font-semibold">
             {isEditing ? 'Редактировать пользователя' : 'Новый пользователь'}
           </h2>
-          <button onClick={onClose} className="p-1 text-gray-500 hover:text-gray-700">
+          <button type="button" onClick={requestClose} className="p-1 text-gray-500 hover:text-gray-700">
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -432,7 +446,7 @@ function UserModal({ initialData, onClose }: UserModalProps) {
           <div className="flex gap-3 pt-2">
             <button
               type="button"
-              onClick={onClose}
+              onClick={requestClose}
               className="flex-1 px-4 py-2.5 text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg font-medium"
             >
               Отмена

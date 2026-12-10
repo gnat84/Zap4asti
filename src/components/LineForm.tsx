@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useState, useRef } from 'react'
 import { useAuth } from '@/hooks/useAuth'
 import { useCreateLine, useUpdateLine } from '@/hooks/useLines'
+import { useUnsavedClose } from '@/hooks/useUnsavedClose'
 import { uploadToStorage } from '@/lib/storage'
 import { resolveFileUrls, resolvePanelPhotoUrls, firstUrl } from '@/lib/utils'
 import { FileUploadZone } from './FileUploadZone'
@@ -10,11 +11,12 @@ import type { Line } from '@/types'
 
 interface LineFormProps {
   workshopId: string
+  sectionId?: string | null
   onClose: () => void
   initialData?: Partial<Line> & { id: string; name: string }
 }
 
-export function LineForm({ workshopId, onClose, initialData }: LineFormProps) {
+export function LineForm({ workshopId, sectionId, onClose, initialData }: LineFormProps) {
   const [name, setName] = useState(initialData?.name ?? '')
   const [description, setDescription] = useState(initialData?.description ?? '')
   const [inventoryNumber, setInventoryNumber] = useState(initialData?.inventory_number ?? '')
@@ -29,6 +31,37 @@ export function LineForm({ workshopId, onClose, initialData }: LineFormProps) {
   const [credentials, setCredentials] = useState<Credential[]>(initialData?.credentials ?? [])
   const [uploadCount, setUploadCount] = useState(0)
   const uploading = uploadCount > 0
+
+  const initialSnapshotRef = useRef(
+    JSON.stringify({
+      name: initialData?.name ?? '',
+      description: initialData?.description ?? '',
+      inventoryNumber: initialData?.inventory_number ?? '',
+      manufacturerLabel: initialData?.manufacturer_label ?? '',
+      photoUrl: initialData?.photo_url ?? '',
+      manufacturerPhotoUrl: initialData?.manufacturer_photo_url ?? '',
+      fileUrls: resolveFileUrls(initialData ?? {}),
+      showPanelUpload: resolvePanelPhotoUrls(initialData ?? {}).length > 0,
+      panelPhotoUrls: resolvePanelPhotoUrls(initialData ?? {}),
+      credentialsEnabled: initialData?.credentials_enabled ?? false,
+      credentials: initialData?.credentials ?? [],
+    })
+  )
+  const isDirty =
+    JSON.stringify({
+      name,
+      description,
+      inventoryNumber,
+      manufacturerLabel,
+      photoUrl,
+      manufacturerPhotoUrl,
+      fileUrls,
+      showPanelUpload,
+      panelPhotoUrls,
+      credentialsEnabled,
+      credentials,
+    }) !== initialSnapshotRef.current
+  const requestClose = useUnsavedClose(isDirty, onClose)
 
   const createLine = useCreateLine()
   const updateLine = useUpdateLine()
@@ -71,6 +104,7 @@ export function LineForm({ workshopId, onClose, initialData }: LineFormProps) {
       name,
       description: description || null,
       workshop_id: workshopId,
+      section_id: initialData ? (initialData.section_id ?? null) : (sectionId ?? null),
       inventory_number: inventoryNumber || null,
       photo_url: photoUrl || null,
       photo_urls: null as string[] | null,
@@ -106,7 +140,7 @@ export function LineForm({ workshopId, onClose, initialData }: LineFormProps) {
           <h2 className="text-lg font-semibold">
             {initialData ? 'Редактировать линию' : 'Новая линия'}
           </h2>
-          <button onClick={onClose} className="p-1 text-gray-500 hover:text-gray-700">
+          <button type="button" onClick={requestClose} className="p-1 text-gray-500 hover:text-gray-700">
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -265,7 +299,7 @@ export function LineForm({ workshopId, onClose, initialData }: LineFormProps) {
           </div>
 
           <div className="flex gap-3 pt-2">
-            <button type="button" onClick={onClose} className="flex-1 px-4 py-2.5 text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg font-medium">Отмена</button>
+            <button type="button" onClick={requestClose} className="flex-1 px-4 py-2.5 text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg font-medium">Отмена</button>
             <button type="submit" disabled={isLoading || uploading} className="flex-1 px-4 py-2.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 font-medium">
               {isLoading ? 'Сохранение...' : 'Сохранить'}
             </button>

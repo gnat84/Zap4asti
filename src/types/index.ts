@@ -17,11 +17,24 @@ export interface Workshop {
   updated_by_user?: UserAuditInfo | null
 }
 
+export interface Section {
+  id: string
+  name: string
+  workshop_id: string
+  created_by?: string | null
+  updated_by?: string | null
+  created_at: string
+  updated_at?: string | null
+  created_by_user?: UserAuditInfo | null
+  updated_by_user?: UserAuditInfo | null
+}
+
 export interface Line {
   id: string
   name: string
   description: string | null
   workshop_id: string
+  section_id: string | null
   inventory_number: string | null
   photo_url: string | null
   photo_urls: string[] | null

@@ -7,6 +7,7 @@ import { Layout } from '@/components/Layout'
 import { LoginPage } from '@/pages/LoginPage'
 import { DashboardPage } from '@/pages/DashboardPage'
 import { WorkshopPage } from '@/pages/WorkshopPage'
+import { SectionPage } from '@/pages/SectionPage'
 import { LinePage } from '@/pages/LinePage'
 import { PartDetailPage } from '@/pages/PartDetailPage'
 import { AdminPage } from '@/pages/AdminPage'
@@ -91,6 +92,7 @@ function App() {
             >
               <Route index element={<DashboardPage />} />
               <Route path="workshop/:id" element={<WorkshopPage />} />
+              <Route path="section/:id" element={<SectionPage />} />
               <Route path="line/:id" element={<LinePage />} />
               <Route path="part/:id" element={<PartDetailPage />} />
               <Route path="batteries" element={<BatteriesPage />} />

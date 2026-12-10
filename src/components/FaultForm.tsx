@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useState, useRef } from 'react'
 import { useAuth } from '@/hooks/useAuth'
 import { useCreateFault, useUpdateFault } from '@/hooks/useFaults'
+import { useUnsavedClose } from '@/hooks/useUnsavedClose'
 import { resolvePhotoUrls, firstUrl } from '@/lib/utils'
 import { FileUploadZone } from './FileUploadZone'
 import { X } from 'lucide-react'
@@ -22,6 +23,18 @@ export function FaultForm({ lineId, workshopId, onClose, initialData }: FaultFor
   const [error, setError] = useState('')
   const [uploadCount, setUploadCount] = useState(0)
   const uploading = uploadCount > 0
+
+  const initialSnapshotRef = useRef(
+    JSON.stringify({
+      symptoms: initialData?.symptoms ?? '',
+      resolution: initialData?.resolution ?? '',
+      faultDate: initialData?.fault_date ?? '',
+      photoUrls: resolvePhotoUrls(initialData ?? {}),
+    })
+  )
+  const isDirty =
+    JSON.stringify({ symptoms, resolution, faultDate, photoUrls }) !== initialSnapshotRef.current
+  const requestClose = useUnsavedClose(isDirty, onClose)
 
   const createFault = useCreateFault()
   const updateFault = useUpdateFault()
@@ -68,7 +81,7 @@ export function FaultForm({ lineId, workshopId, onClose, initialData }: FaultFor
           <h2 className="text-lg font-semibold">
             {initialData ? 'Редактировать неисправность' : 'Новая неисправность'}
           </h2>
-          <button onClick={onClose} className="p-1 text-gray-500 hover:text-gray-700">
+          <button type="button" onClick={requestClose} className="p-1 text-gray-500 hover:text-gray-700">
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -123,7 +136,7 @@ export function FaultForm({ lineId, workshopId, onClose, initialData }: FaultFor
           />
 
           <div className="flex gap-3 pt-2">
-            <button type="button" onClick={onClose} className="flex-1 px-4 py-2.5 text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg font-medium">Отмена</button>
+            <button type="button" onClick={requestClose} className="flex-1 px-4 py-2.5 text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg font-medium">Отмена</button>
             <button type="submit" disabled={isLoading || uploading} className="flex-1 px-4 py-2.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 font-medium">
               {isLoading ? 'Сохранение...' : 'Сохранить'}
             </button>

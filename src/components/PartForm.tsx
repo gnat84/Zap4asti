@@ -3,6 +3,7 @@ import { uploadToStorage } from '@/lib/storage'
 import { useAuth } from '@/hooks/useAuth'
 import { useCreatePart, useUpdatePart } from '@/hooks/useParts'
 import { useBatteryThresholds } from '@/hooks/useBatterySettings'
+import { useUnsavedClose } from '@/hooks/useUnsavedClose'
 import {
   DEFAULT_BATTERY_THRESHOLDS,
   getUserDisplayName,
@@ -64,6 +65,57 @@ export function PartForm({ workshopId, lineId, onClose, initialData }: PartFormP
   const photoRef = useRef<HTMLInputElement>(null)
   const cameraRef = useRef<HTMLInputElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
+
+  const initialSnapshotRef = useRef(
+    JSON.stringify({
+      name: initialData?.name ?? '',
+      model: initialData?.model ?? '',
+      description: initialData?.description ?? '',
+      link: initialData?.link ?? '',
+      inStock: initialData?.in_stock ?? false,
+      inventoryNumber: initialData?.inventory_number ?? '',
+      storageLocation: initialData?.storage_location ?? '',
+      schemeName: initialData?.scheme_name ?? '',
+      isUps: initialData?.is_ups ?? false,
+      isBattery: initialData?.is_battery ?? false,
+      batteryPlacement: initialData?.battery_placement ?? 'internal',
+      batteryModel: initialData?.battery_model ?? '',
+      batterySize: initialData?.battery_size ?? '',
+      batteryCountStr: initialCount !== null && initialCount > 0 ? String(initialCount) : '',
+      replacements:
+        initialCount && initialCount > 0
+          ? syncBatteryReplacements(initialCount, initialData?.battery_replacements)
+          : [],
+      measurements:
+        initialCount && initialCount > 0
+          ? syncBatteryMeasurements(initialCount, initialData?.battery_measurements)
+          : [],
+      photoUrls: resolvePhotoUrls(initialData ?? {}),
+      fileUrls: resolveFileUrls(initialData ?? {}),
+    })
+  )
+  const isDirty =
+    JSON.stringify({
+      name,
+      model,
+      description,
+      link,
+      inStock,
+      inventoryNumber,
+      storageLocation,
+      schemeName,
+      isUps,
+      isBattery,
+      batteryPlacement,
+      batteryModel,
+      batterySize,
+      batteryCountStr,
+      replacements,
+      measurements,
+      photoUrls,
+      fileUrls,
+    }) !== initialSnapshotRef.current
+  const requestClose = useUnsavedClose(isDirty, onClose)
 
   const createPart = useCreatePart()
   const updatePart = useUpdatePart()
@@ -212,7 +264,7 @@ export function PartForm({ workshopId, lineId, onClose, initialData }: PartFormP
           <h2 className="text-lg font-semibold">
             {initialData ? 'Редактировать запчасть' : 'Новая запчасть'}
           </h2>
-          <button onClick={onClose} className="p-1 text-gray-500 hover:text-gray-700">
+          <button type="button" onClick={requestClose} className="p-1 text-gray-500 hover:text-gray-700">
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -423,7 +475,7 @@ export function PartForm({ workshopId, lineId, onClose, initialData }: PartFormP
           <div className="flex gap-3 pt-2">
             <button
               type="button"
-              onClick={onClose}
+              onClick={requestClose}
               className="flex-1 px-4 py-2.5 text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg font-medium"
             >
               Отмена

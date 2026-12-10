@@ -16,7 +16,7 @@ export function Layout() {
   const [sidebarKey, setSidebarKey] = useState(0)
   const [showSearch, setShowSearch] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
-  const [searchResults, setSearchResults] = useState<(Part & { workshop_name?: string; line_name?: string })[]>([])
+  const [searchResults, setSearchResults] = useState<(Part & { workshop_name?: string; section_name?: string; line_name?: string })[]>([])
   const [searching, setSearching] = useState(false)
   const { user, isAdmin, signOut } = useAuth()
 
@@ -55,23 +55,37 @@ export function Layout() {
   }, [sidebarOpen])
 
   const handleSearch = async (query: string) => {
-    if (query.length < 2) {
+    const trimmed = query.trim()
+    if (trimmed.length < 1) {
       setSearchResults([])
       setSearching(false)
       return
     }
     setSearching(true)
-    const { data: parts } = await supabase
+    let { data: parts, error } = await supabase
       .from('parts')
-      .select('*, workshops(name), lines(name)')
-      .or(`name.ilike.%${query}%,model.ilike.%${query}%,description.ilike.%${query}%`)
+      .select('*, workshops(name), lines(name, section_id, sections(name))')
+      .or(`name.ilike.%${trimmed}%,model.ilike.%${trimmed}%,description.ilike.%${trimmed}%`)
       .order('name')
       .limit(20)
-    const results = (parts ?? []).map(p => ({
-      ...p,
-      workshop_name: p.workshops?.name,
-      line_name: p.lines?.name,
-    }))
+    if (error) {
+      const fallback = await supabase
+        .from('parts')
+        .select('*, workshops(name), lines(name)')
+        .or(`name.ilike.%${trimmed}%,model.ilike.%${trimmed}%,description.ilike.%${trimmed}%`)
+        .order('name')
+        .limit(20)
+      parts = fallback.data
+    }
+    const results = (parts ?? []).map((p) => {
+      const lineObj = p.lines as { name?: string; sections?: { name?: string } | null } | null
+      return {
+        ...p,
+        workshop_name: p.workshops?.name,
+        section_name: lineObj?.sections?.name,
+        line_name: lineObj?.name,
+      }
+    })
     setSearchResults(results)
     setSearching(false)
   }
@@ -193,7 +207,7 @@ export function Layout() {
               </button>
             </div>
             {searching && <p className="text-gray-500 text-center py-4">Поиск...</p>}
-            {!searching && searchQuery.length >= 2 && searchResults.length === 0 && (
+            {!searching && searchQuery.trim().length >= 1 && searchResults.length === 0 && (
               <p className="text-gray-500 text-center py-4">Ничего не найдено</p>
             )}
             {searchResults.length > 0 && (
@@ -213,7 +227,7 @@ export function Layout() {
                       <p className="text-xs text-gray-500 truncate mt-0.5">{part.description}</p>
                     )}
                     <p className="text-xs text-gray-400 mt-1">
-                      {part.workshop_name} → {part.line_name}
+                      {[part.workshop_name, part.section_name, part.line_name].filter(Boolean).join(' → ')}
                     </p>
                   </Link>
                 ))}

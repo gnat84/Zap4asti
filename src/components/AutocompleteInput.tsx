@@ -19,7 +19,7 @@ export function AutocompleteInput({
   onChange,
   fieldName,
   enabled = true,
-  minChars = 2,
+  minChars = 1,
   placeholder,
   required = false,
   autoFocus = false,

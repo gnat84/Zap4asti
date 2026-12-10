@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useState, useRef } from 'react'
 import { useAuth } from '@/hooks/useAuth'
 import { useCreateWorkshop, useUpdateWorkshop } from '@/hooks/useWorkshops'
+import { useUnsavedClose } from '@/hooks/useUnsavedClose'
 import { X } from 'lucide-react'
 
 interface WorkshopFormProps {
@@ -12,6 +13,9 @@ export function WorkshopForm({ onClose, initialData }: WorkshopFormProps) {
   const { user } = useAuth()
   const [name, setName] = useState(initialData?.name ?? '')
   const [error, setError] = useState('')
+  const initialNameRef = useRef(initialData?.name ?? '')
+  const isDirty = name !== initialNameRef.current
+  const requestClose = useUnsavedClose(isDirty, onClose)
   const createWorkshop = useCreateWorkshop()
   const updateWorkshop = useUpdateWorkshop()
 
@@ -47,7 +51,7 @@ export function WorkshopForm({ onClose, initialData }: WorkshopFormProps) {
           <h2 className="text-lg font-semibold">
             {initialData ? 'Редактировать цех' : 'Новый цех'}
           </h2>
-          <button onClick={onClose} className="p-1 text-gray-500 hover:text-gray-700">
+          <button type="button" onClick={requestClose} className="p-1 text-gray-500 hover:text-gray-700">
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -73,7 +77,7 @@ export function WorkshopForm({ onClose, initialData }: WorkshopFormProps) {
           <div className="flex gap-3 pt-2">
             <button
               type="button"
-              onClick={onClose}
+              onClick={requestClose}
               className="flex-1 px-4 py-2.5 text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg font-medium"
             >
               Отмена

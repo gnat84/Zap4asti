@@ -171,3 +171,58 @@ export function useDeletePart() {
     },
   })
 }
+
+export function useCopyPart() {
+  const queryClient = useQueryClient()
+
+  return useMutation({
+    mutationFn: async ({
+      sourcePart,
+      targetWorkshopId,
+      targetLineId,
+    }: {
+      sourcePart: Part
+      targetWorkshopId: string
+      targetLineId: string
+    }) => {
+      const { data: { user } } = await supabase.auth.getUser()
+      const payload = {
+        name: `${sourcePart.name} (копия)`,
+        model: sourcePart.model,
+        description: sourcePart.description,
+        photo_url: sourcePart.photo_url,
+        photo_urls: sourcePart.photo_urls,
+        file_url: sourcePart.file_url,
+        file_urls: sourcePart.file_urls,
+        link: sourcePart.link,
+        in_stock: sourcePart.in_stock,
+        inventory_number: sourcePart.inventory_number,
+        storage_location: sourcePart.storage_location,
+        scheme_name: sourcePart.scheme_name,
+        is_ups: sourcePart.is_ups,
+        is_battery: sourcePart.is_battery,
+        battery_placement: sourcePart.battery_placement,
+        battery_model: sourcePart.battery_model,
+        battery_size: sourcePart.battery_size,
+        battery_count: sourcePart.battery_count,
+        battery_replacements: sourcePart.battery_replacements,
+        battery_measurements: sourcePart.battery_measurements,
+        workshop_id: targetWorkshopId,
+        line_id: targetLineId,
+        created_by: user?.id || null,
+        updated_by: null,
+      }
+
+      const { data, error } = await supabase
+        .from('parts')
+        .insert(payload)
+        .select()
+        .single()
+      if (error) throw error
+      return data as Part
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: partKeys.all })
+    },
+  })
+}

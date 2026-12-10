@@ -2,19 +2,22 @@ import { useState, useEffect } from 'react'
 import { useParams, Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/hooks/useAuth'
 import { useWorkshop, useDeleteWorkshop } from '@/hooks/useWorkshops'
+import { useSections, useDeleteSection } from '@/hooks/useSections'
 import { useLines, useDeleteLine } from '@/hooks/useLines'
 import { supabase } from '@/lib/supabase'
 import { Breadcrumb } from '@/components/Breadcrumb'
 import { LineForm } from '@/components/LineForm'
+import { SectionForm } from '@/components/SectionForm'
 import { WorkshopForm } from '@/components/WorkshopForm'
 import { AuditBlock } from '@/components/AuditBlock'
-import { Plus, ArrowRight, Inbox, Trash2, Pencil } from 'lucide-react'
+import { Plus, ArrowRight, Inbox, Trash2, Pencil, Layers } from 'lucide-react'
 import { useBackButtonHandler } from '@/hooks/useBackButton'
 
 export function WorkshopPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const [showLineForm, setShowLineForm] = useState(false)
+  const [showSectionForm, setShowSectionForm] = useState(false)
   const [editingWorkshop, setEditingWorkshop] = useState(false)
   const [partsCount, setPartsCount] = useState<Record<string, number>>({})
   const { isAdmin } = useAuth()
@@ -23,8 +26,10 @@ export function WorkshopPage() {
   useBackButtonHandler(editingWorkshop, () => setEditingWorkshop(false))
 
   const { data: workshop } = useWorkshop(id)
+  const { data: sections = [] } = useSections(id)
   const { data: lines = [] } = useLines(id)
   const deleteWorkshop = useDeleteWorkshop()
+  const deleteSection = useDeleteSection()
   const deleteLine = useDeleteLine()
 
   useEffect(() => {
@@ -53,10 +58,29 @@ export function WorkshopPage() {
     deleteLine.mutate({ id: lineId, workshopId: id })
   }
 
+  const directLines = lines.filter((line) => !line.section_id)
+  const sectionLinesCount: Record<string, number> = {}
+  lines.forEach((line) => {
+    if (line.section_id) {
+      sectionLinesCount[line.section_id] = (sectionLinesCount[line.section_id] || 0) + 1
+    }
+  })
+
+  const handleDeleteSection = (e: React.MouseEvent, sectionId: string, sectionName: string) => {
+    e.preventDefault()
+    e.stopPropagation()
+    if ((sectionLinesCount[sectionId] || 0) > 0) {
+      alert('Сначала удалите все линии из этого участка')
+      return
+    }
+    if (!confirm(`Удалить участок «${sectionName}»?`)) return
+    deleteSection.mutate({ id: sectionId, workshopId: id ?? '' })
+  }
+
   const handleDeleteWorkshop = () => {
     if (!id) return
-    if (lines.length > 0) {
-      alert('Сначала удалите все линии из этого цеха')
+    if (sections.length > 0 || lines.length > 0) {
+      alert('Сначала удалите все участки и линии из этого цеха')
       return
     }
     if (!confirm(`Удалить цех «${workshop?.name}»? Все линии и запчасти будут удалены.`)) return
@@ -90,8 +114,15 @@ export function WorkshopPage() {
             </>
           )}
           <button
+            onClick={() => setShowSectionForm(true)}
+            className="flex items-center gap-2 px-3 md:px-4 py-2.5 border border-blue-600 text-blue-600 rounded-lg hover:bg-blue-50 text-sm font-medium shrink-0"
+          >
+            <Plus className="w-4 h-4" />
+            Участок
+          </button>
+          <button
             onClick={() => setShowLineForm(true)}
-            className="flex items-center gap-2 px-4 py-2.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm font-medium shrink-0"
+            className="flex items-center gap-2 px-3 md:px-4 py-2.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm font-medium shrink-0"
           >
             <Plus className="w-4 h-4" />
             Линия
@@ -106,8 +137,15 @@ export function WorkshopPage() {
               <h3 className="text-sm font-medium text-gray-500 mb-1">Цех</h3>
               <p className="text-lg font-semibold">{workshop.name}</p>
             </div>
-            <div className="text-sm text-gray-500">
-              Линий: <span className="font-semibold text-gray-800">{lines.length}</span>
+            <div className="flex items-center gap-4 text-sm text-gray-500">
+              {sections.length > 0 && (
+                <span>
+                  Участков: <span className="font-semibold text-gray-800">{sections.length}</span>
+                </span>
+              )}
+              <span>
+                Линий: <span className="font-semibold text-gray-800">{lines.length}</span>
+              </span>
             </div>
           </div>
           <AuditBlock
@@ -121,14 +159,67 @@ export function WorkshopPage() {
         </div>
       )}
 
-      {lines.length === 0 ? (
+      {showSectionForm && id && (
+        <SectionForm workshopId={id} onClose={() => setShowSectionForm(false)} />
+      )}
+
+      {sections.length > 0 && (
+        <div className="mb-6">
+          <h3 className="text-sm font-semibold text-gray-500 uppercase tracking-wider mb-3">
+            Участки
+          </h3>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 md:gap-4">
+            {sections.map((section) => (
+              <Link
+                key={section.id}
+                to={`/section/${section.id}`}
+                className="flex items-center justify-between bg-white rounded-xl border border-indigo-200 p-4 md:p-5 hover:shadow-md hover:border-indigo-400 transition-all group"
+              >
+                <div className="flex items-center gap-3 min-w-0 pr-3">
+                  <div className="p-2 bg-indigo-50 text-indigo-600 rounded-lg shrink-0">
+                    <Layers className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-base md:text-lg font-semibold group-hover:text-indigo-600 truncate">
+                      {section.name}
+                    </div>
+                    <div className="text-xs text-gray-400">
+                      Линий: {sectionLinesCount[section.id] || 0}
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  {isAdmin && (
+                    <button
+                      onClick={(e) => handleDeleteSection(e, section.id, section.name)}
+                      className="p-2 text-red-400 hover:text-red-600 hover:bg-red-50 rounded-md"
+                      title="Удалить участок"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  )}
+                  <ArrowRight className="w-5 h-5 text-gray-400 group-hover:text-indigo-600 transition-colors" />
+                </div>
+              </Link>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {sections.length > 0 && directLines.length > 0 && (
+        <h3 className="text-sm font-semibold text-gray-500 uppercase tracking-wider mb-3">
+          Линии цеха
+        </h3>
+      )}
+
+      {sections.length === 0 && directLines.length === 0 ? (
         <div className="text-center py-16">
           <Inbox className="w-16 h-16 text-gray-300 mx-auto mb-4" />
-          <p className="text-gray-500">Нет линий. Добавьте первую линию.</p>
+          <p className="text-gray-500">Нет участков и линий. Добавьте первую линию или участок.</p>
         </div>
-      ) : (
+      ) : directLines.length === 0 ? null : (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 md:gap-4">
-          {lines.map((line) => (
+          {directLines.map((line) => (
             <div key={line.id} className="relative group">
               <Link
                 to={`/line/${line.id}`}

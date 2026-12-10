@@ -4,6 +4,7 @@ import { useAuth } from '@/hooks/useAuth'
 import { usePart, useUpdatePart, useDeletePart } from '@/hooks/useParts'
 import { useLine } from '@/hooks/useLines'
 import { useWorkshop } from '@/hooks/useWorkshops'
+import { useSection } from '@/hooks/useSections'
 import { resolvePhotoUrls, resolveFileUrls, firstUrl, formatDate } from '@/lib/utils'
 import { useBatteryThresholds } from '@/hooks/useBatterySettings'
 import {
@@ -19,7 +20,8 @@ import { ImageViewer } from '@/components/ImageViewer'
 import { CachedImg } from '@/components/CachedImg'
 import { PartForm } from '@/components/PartForm'
 import { AuditBlock } from '@/components/AuditBlock'
-import { FileText, ExternalLink, Package, Pencil, Trash2, X, BatteryCharging, Battery } from 'lucide-react'
+import { BranchPickerModal } from '@/components/BranchPickerModal'
+import { FileText, ExternalLink, Package, Pencil, Trash2, X, BatteryCharging, Battery, Copy } from 'lucide-react'
 import { useBackButtonHandler } from '@/hooks/useBackButton'
 
 export function PartDetailPage() {
@@ -29,6 +31,7 @@ export function PartDetailPage() {
   const deletePart = useDeletePart()
   const [viewImage, setViewImage] = useState<string | null>(null)
   const [editing, setEditing] = useState(false)
+  const [copying, setCopying] = useState(false)
 
   useBackButtonHandler(Boolean(viewImage), () => setViewImage(null))
   useBackButtonHandler(editing, () => setEditing(false))
@@ -36,6 +39,7 @@ export function PartDetailPage() {
   const { data: part, isLoading } = usePart(id)
   const { data: line } = useLine(part?.line_id)
   const { data: workshop } = useWorkshop(line?.workshop_id)
+  const { data: section } = useSection(line?.section_id ?? undefined)
   const { data: thresholds = DEFAULT_BATTERY_THRESHOLDS } = useBatteryThresholds()
   const updatePart = useUpdatePart()
 
@@ -96,10 +100,24 @@ export function PartDetailPage() {
       <Breadcrumb
         items={[
           { label: workshop?.name || '...', path: `/workshop/${workshop?.id}` },
+          ...(line?.section_id
+            ? [{ label: section?.name || '...', path: `/section/${line.section_id}` }]
+            : []),
           { label: line?.name || '...', path: `/line/${line?.id}` },
           { label: part.name, path: `/part/${part.id}` },
         ]}
       />
+      {copying && (
+        <BranchPickerModal
+          mode="copy-part"
+          part={part}
+          onClose={() => setCopying(false)}
+          onSuccess={(newPart) => {
+            setCopying(false)
+            navigate(`/part/${newPart.id}`)
+          }}
+        />
+      )}
       <div className="max-w-2xl">
         <div className="flex items-center justify-between gap-3 mb-5">
           <div className="min-w-0">
@@ -123,6 +141,14 @@ export function PartDetailPage() {
             )}
           </div>
           <div className="flex gap-2 shrink-0">
+            <button
+              onClick={() => setCopying(true)}
+              className="flex items-center gap-1.5 px-3 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 text-sm"
+              title="Копировать запчасть"
+            >
+              <Copy className="w-4 h-4" />
+              <span className="hidden sm:inline">Копировать</span>
+            </button>
             <button
               onClick={() => setEditing(true)}
               className="flex items-center gap-1.5 px-3 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 text-sm"
