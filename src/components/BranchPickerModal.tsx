@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from 'react'
+import { useState, useMemo, useEffect, useRef } from 'react'
 import { useWorkshops } from '@/hooks/useWorkshops'
 import { useAllSections } from '@/hooks/useSections'
 import { useAllLines, useMoveLine, useCopyLine } from '@/hooks/useLines'
@@ -52,13 +52,17 @@ export function BranchPickerModal(props: BranchPickerProps) {
   const [lineId, setLineId] = useState(mode === 'copy-part' ? props.part.line_id : '')
   const [copyPartsFlag, setCopyPartsFlag] = useState(true)
   const [error, setError] = useState('')
+  const syncedInitialSectionRef = useRef(false)
 
   // Keep initial sectionId synced once allLines loads for copy-part
   useEffect(() => {
-    if (mode === 'copy-part' && initialLineObj && !sectionId && initialLineObj.section_id) {
-      setSectionId(initialLineObj.section_id)
+    if (mode === 'copy-part' && !syncedInitialSectionRef.current && initialLineObj) {
+      syncedInitialSectionRef.current = true
+      if (initialLineObj.section_id) {
+        setSectionId(initialLineObj.section_id)
+      }
     }
-  }, [mode, initialLineObj, sectionId])
+  }, [mode, initialLineObj])
 
   const workshopSections = useMemo(
     () => allSections.filter((s) => s.workshop_id === workshopId),

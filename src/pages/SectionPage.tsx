@@ -9,7 +9,10 @@ import { Breadcrumb } from '@/components/Breadcrumb'
 import { LineForm } from '@/components/LineForm'
 import { SectionForm } from '@/components/SectionForm'
 import { AuditBlock } from '@/components/AuditBlock'
-import { Plus, ArrowRight, Inbox, Trash2, Pencil } from 'lucide-react'
+import { Plus, ArrowRight, ArrowLeft, Inbox, Trash2, Pencil } from 'lucide-react'
+import type { Line } from '@/types'
+
+const EMPTY_LINES: Line[] = []
 
 export function SectionPage() {
   const { id } = useParams<{ id: string }>()
@@ -21,22 +24,25 @@ export function SectionPage() {
 
   const { data: section } = useSection(id)
   const { data: workshop } = useWorkshop(section?.workshop_id)
-  const { data: lines = [] } = useSectionLines(id)
+  const { data: lines = EMPTY_LINES } = useSectionLines(id)
   const deleteLine = useDeleteLine()
   const deleteSection = useDeleteSection()
 
+  const lineIdsKey = lines.map((l) => l.id).join(',')
+
   useEffect(() => {
-    if (!lines.length) {
-      setPartsCount({})
+    if (!lineIdsKey) {
+      setPartsCount((prev) => (Object.keys(prev).length === 0 ? prev : {}))
       return
     }
+    let cancelled = false
     const fetchPartsCount = async () => {
-      const lineIds = lines.map((l) => l.id)
+      const lineIds = lineIdsKey.split(',')
       const { data } = await supabase
         .from('parts')
         .select('line_id')
         .in('line_id', lineIds)
-      if (data) {
+      if (!cancelled && data) {
         const counts: Record<string, number> = {}
         data.forEach((p) => {
           counts[p.line_id] = (counts[p.line_id] || 0) + 1
@@ -45,7 +51,10 @@ export function SectionPage() {
       }
     }
     fetchPartsCount()
-  }, [lines])
+    return () => {
+      cancelled = true
+    }
+  }, [lineIdsKey])
 
   const handleDeleteLine = (e: React.MouseEvent, lineId: string, lineName: string) => {
     e.preventDefault()
@@ -77,12 +86,25 @@ export function SectionPage() {
     <div>
       <Breadcrumb
         items={[
-          { label: workshop?.name || '...', path: `/workshop/${section?.workshop_id}` },
+          {
+            label: workshop?.name || '...',
+            path: section?.workshop_id ? `/workshop/${section.workshop_id}` : '/',
+          },
           { label: section?.name || '...', path: `/section/${id}` },
         ]}
       />
       <div className="flex items-center justify-between gap-3 mb-5">
-        <h2 className="text-xl md:text-2xl font-bold truncate pr-2">{section?.name}</h2>
+        <div className="flex items-center gap-2 min-w-0">
+          <button
+            type="button"
+            onClick={() => navigate(section?.workshop_id ? `/workshop/${section.workshop_id}` : '/')}
+            className="p-2 border border-gray-300 rounded-lg hover:bg-gray-50 text-gray-700 shrink-0"
+            title="Назад к цеху"
+          >
+            <ArrowLeft className="w-4 h-4" />
+          </button>
+          <h2 className="text-xl md:text-2xl font-bold truncate pr-2">{section?.name}</h2>
+        </div>
         <div className="flex gap-2 shrink-0">
           {section && isAdmin && (
             <>

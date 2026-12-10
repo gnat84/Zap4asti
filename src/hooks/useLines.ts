@@ -69,7 +69,7 @@ export function useSectionLines(sectionId: string | undefined) {
           .select('*')
           .eq('section_id', sectionId)
           .order('name')
-        if (fallback.error) throw fallback.error
+        if (fallback.error) return [] as Line[]
         return fallback.data as Line[]
       }
       return data as Line[]
@@ -103,6 +103,24 @@ export function useLine(id: string | undefined) {
   })
 }
 
+function isMissingSectionColumnError(error: { message?: string; code?: string } | null): boolean {
+  if (!error) return false
+  const msg = (error.message || '').toLowerCase()
+  return (
+    msg.includes('section_id') &&
+    (msg.includes('schema cache') || msg.includes('column') || error.code === 'PGRST204' || error.code === '42703')
+  )
+}
+
+function formatLineSectionError(error: { message?: string; code?: string }): Error {
+  if (isMissingSectionColumnError(error)) {
+    return new Error(
+      "В таблице lines не найдена колонка section_id (или не обновлён кэш схемы Supabase). Выполните в SQL Editor: ALTER TABLE public.lines ADD COLUMN IF NOT EXISTS section_id UUID NULL REFERENCES public.sections(id) ON DELETE CASCADE; NOTIFY pgrst, 'reload schema';"
+    )
+  }
+  return new Error(error.message || 'Ошибка при сохранении линии')
+}
+
 export function useCreateLine() {
   const queryClient = useQueryClient()
 
@@ -118,7 +136,20 @@ export function useCreateLine() {
         .insert(insertData)
         .select()
         .single()
-      if (error) throw error
+      if (error) {
+        if (isMissingSectionColumnError(error) && !line.section_id) {
+          // eslint-disable-next-line @typescript-eslint/no-unused-vars
+          const { section_id: _ignored, ...withoutSection } = insertData
+          const fallback = await supabase
+            .from('lines')
+            .insert(withoutSection)
+            .select()
+            .single()
+          if (fallback.error) throw fallback.error
+          return fallback.data as Line
+        }
+        throw formatLineSectionError(error)
+      }
       return data as Line
     },
     onSuccess: () => {
@@ -152,7 +183,19 @@ export function useUpdateLine() {
         .from('lines')
         .update(updateData)
         .eq('id', id)
-      if (error) throw error
+      if (error) {
+        if (isMissingSectionColumnError(error) && !cleanUpdates.section_id) {
+          // eslint-disable-next-line @typescript-eslint/no-unused-vars
+          const { section_id: _ignored, ...withoutSection } = updateData
+          const fallback = await supabase
+            .from('lines')
+            .update(withoutSection)
+            .eq('id', id)
+          if (fallback.error) throw fallback.error
+          return
+        }
+        throw formatLineSectionError(error)
+      }
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: lineKeys.all })
@@ -202,7 +245,21 @@ export function useMoveLine() {
           updated_at: now,
         })
         .eq('id', lineId)
-      if (lineErr) throw lineErr
+      if (lineErr) {
+        if (isMissingSectionColumnError(lineErr) && targetSectionId === null) {
+          const fallback = await supabase
+            .from('lines')
+            .update({
+              workshop_id: targetWorkshopId,
+              updated_by: user?.id || null,
+              updated_at: now,
+            })
+            .eq('id', lineId)
+          if (fallback.error) throw fallback.error
+        } else {
+          throw formatLineSectionError(lineErr)
+        }
+      }
 
       const { error: partsErr } = await supabase
         .from('parts')
@@ -263,12 +320,29 @@ export function useCopyLine() {
         updated_by: null,
       }
 
-      const { data: newLine, error: lineErr } = await supabase
+      let newLine: Line | null = null
+      const { data: insertedLine, error: lineErr } = await supabase
         .from('lines')
         .insert(newLinePayload)
         .select()
         .single()
-      if (lineErr) throw lineErr
+      if (lineErr) {
+        if (isMissingSectionColumnError(lineErr) && targetSectionId === null) {
+          // eslint-disable-next-line @typescript-eslint/no-unused-vars
+          const { section_id: _ignored, ...withoutSection } = newLinePayload
+          const fallback = await supabase
+            .from('lines')
+            .insert(withoutSection)
+            .select()
+            .single()
+          if (fallback.error) throw fallback.error
+          newLine = fallback.data as Line
+        } else {
+          throw formatLineSectionError(lineErr)
+        }
+      } else {
+        newLine = insertedLine as Line
+      }
 
       if (copyParts) {
         const { data: existingParts, error: fetchErr } = await supabase
@@ -317,6 +391,7 @@ export function useCopyLine() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: lineKeys.all })
       queryClient.invalidateQueries({ queryKey: partKeys.all })
+      queryClient.invalidateQueries({ queryKey: sectionKeys.all })
     },
   })
 }

@@ -80,3 +80,6 @@ ALTER TABLE public.lines
   ADD COLUMN IF NOT EXISTS section_id UUID NULL REFERENCES public.sections(id) ON DELETE CASCADE;
 
 CREATE INDEX IF NOT EXISTS idx_lines_section ON public.lines(section_id);
+
+-- Refresh PostgREST schema cache so API sees section_id immediately
+NOTIFY pgrst, 'reload schema';
