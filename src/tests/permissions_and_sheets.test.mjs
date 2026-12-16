@@ -8,6 +8,7 @@ import {
   canManageWorkshops,
   canDeleteWorkshops,
   formatRoleLabel,
+  canAccessStock,
 } from '../lib/permissions.ts'
 import {
   DEFAULT_GOOGLE_SHEET_CONFIG,
@@ -63,6 +64,21 @@ test('permissions: admin and standard user retain expected capabilities', () => 
   assert.equal(canDeleteWorkshops(user), false)
   assert.equal(canModifyWorkshopContent(user, 'any'), true)
   assert.equal(canDeleteWorkshopContent(user, 'any'), false)
+})
+
+test('permissions: canAccessStock follows admin role and per-user checkbox', () => {
+  assert.equal(canAccessStock({ role: 'admin', is_active: true, can_view_stock: false }), true)
+  assert.equal(canAccessStock({ role: 'admin', is_active: false, can_view_stock: true }), false)
+  assert.equal(canAccessStock({ role: 'user', is_active: true, can_view_stock: false }), false)
+  assert.equal(canAccessStock({ role: 'user', is_active: true, can_view_stock: true }), true)
+  assert.equal(
+    canAccessStock({ role: 'responsible', is_active: true, can_view_stock: true }),
+    true
+  )
+  assert.equal(
+    canAccessStock({ role: 'responsible', is_active: false, can_view_stock: true }),
+    false
+  )
 })
 
 test('googleSheets: extracts spreadsheet ID and gid from URL or raw ID', () => {

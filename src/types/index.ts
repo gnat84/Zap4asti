@@ -151,6 +151,7 @@ export interface User {
   last_name?: string | null
   is_active?: boolean
   responsible_workshop_ids?: string[]
+  can_view_stock?: boolean
 }
 
 export type TrashEntityType = 'workshop' | 'section' | 'line' | 'part' | 'fault'

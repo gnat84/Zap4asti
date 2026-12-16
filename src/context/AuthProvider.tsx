@@ -9,6 +9,7 @@ import {
   canDeleteWorkshopContent,
   canManageWorkshops as checkCanManageWorkshops,
   canDeleteWorkshops as checkCanDeleteWorkshops,
+  canAccessStock,
 } from '@/lib/permissions'
 
 // Максимальное время ожидания сессии при холодном старте.
@@ -23,6 +24,7 @@ function clearProfileCache(userId?: string) {
     localStorage.removeItem(`profile_last_name_${userId}`)
     localStorage.removeItem(`profile_is_active_${userId}`)
     localStorage.removeItem(`profile_responsible_workshops_${userId}`)
+    localStorage.removeItem(`profile_can_view_stock_${userId}`)
   } catch {
     // ignore storage errors
   }
@@ -72,6 +74,8 @@ function getStoredUser(): User | null {
             const cachedWorkshops = parseCachedWorkshops(
               localStorage.getItem(`profile_responsible_workshops_${sessionUser.id}`)
             )
+            const cachedCanViewStock =
+              localStorage.getItem(`profile_can_view_stock_${sessionUser.id}`) === 'true'
             return {
               id: sessionUser.id,
               email: sessionUser.email ?? '',
@@ -80,6 +84,7 @@ function getStoredUser(): User | null {
               last_name: cachedLastName,
               is_active: true,
               responsible_workshop_ids: cachedWorkshops,
+              can_view_stock: cachedCanViewStock,
             }
           }
         }
@@ -98,6 +103,7 @@ interface CachedProfile {
   last_name?: string | null
   is_active: boolean
   responsible_workshop_ids: string[]
+  can_view_stock: boolean
 }
 
 async function fetchUserProfile(userId: string): Promise<CachedProfile> {
@@ -108,12 +114,14 @@ async function fetchUserProfile(userId: string): Promise<CachedProfile> {
   const cachedWorkshops = parseCachedWorkshops(
     localStorage.getItem(`profile_responsible_workshops_${userId}`)
   )
+  const cachedCanViewStock = localStorage.getItem(`profile_can_view_stock_${userId}`) === 'true'
   const defaultProfile: CachedProfile = {
     role: cachedRole,
     first_name: cachedFirstName,
     last_name: cachedLastName,
     is_active: cachedActive,
     responsible_workshop_ids: cachedWorkshops,
+    can_view_stock: cachedCanViewStock,
   }
   try {
     const controller = new AbortController()
@@ -121,33 +129,50 @@ async function fetchUserProfile(userId: string): Promise<CachedProfile> {
 
     let { data, error } = await supabase
       .from('profiles')
-      .select('role, first_name, last_name, is_active, responsible_workshop_ids')
+      .select('role, first_name, last_name, is_active, responsible_workshop_ids, can_view_stock')
       .eq('id', userId)
       .abortSignal(controller.signal)
       .single()
 
     if (error) {
-      // Fallback if migration 029 (responsible_workshop_ids) is not applied yet
-      const fallback023 = await supabase
+      // Fallback if migration 031 (can_view_stock) is not applied yet
+      const fallback029 = await supabase
         .from('profiles')
-        .select('role, first_name, last_name, is_active')
+        .select('role, first_name, last_name, is_active, responsible_workshop_ids')
         .eq('id', userId)
         .abortSignal(controller.signal)
         .single()
-      if (!fallback023.error && fallback023.data) {
-        data = { ...fallback023.data, responsible_workshop_ids: [] }
+      if (!fallback029.error && fallback029.data) {
+        data = { ...fallback029.data, can_view_stock: false }
         error = null
       } else {
-        // Fallback if migration 023 (is_active) has not been applied yet
-        const fallback = await supabase
+        // Fallback if migration 029 (responsible_workshop_ids) is not applied yet
+        const fallback023 = await supabase
           .from('profiles')
-          .select('role, first_name, last_name')
+          .select('role, first_name, last_name, is_active')
           .eq('id', userId)
           .abortSignal(controller.signal)
           .single()
-        if (!fallback.error && fallback.data) {
-          data = { ...fallback.data, is_active: true, responsible_workshop_ids: [] }
+        if (!fallback023.error && fallback023.data) {
+          data = { ...fallback023.data, responsible_workshop_ids: [], can_view_stock: false }
           error = null
+        } else {
+          // Fallback if migration 023 (is_active) has not been applied yet
+          const fallback = await supabase
+            .from('profiles')
+            .select('role, first_name, last_name')
+            .eq('id', userId)
+            .abortSignal(controller.signal)
+            .single()
+          if (!fallback.error && fallback.data) {
+            data = {
+              ...fallback.data,
+              is_active: true,
+              responsible_workshop_ids: [],
+              can_view_stock: false,
+            }
+            error = null
+          }
         }
       }
     }
@@ -163,10 +188,12 @@ async function fetchUserProfile(userId: string): Promise<CachedProfile> {
     const workshopIds = Array.isArray(data.responsible_workshop_ids)
       ? data.responsible_workshop_ids.filter((x: unknown): x is string => typeof x === 'string')
       : []
+    const canViewStock = Boolean(data.can_view_stock)
     try {
       localStorage.setItem(`profile_role_${userId}`, role)
       localStorage.setItem(`profile_is_active_${userId}`, String(isActive))
       localStorage.setItem(`profile_responsible_workshops_${userId}`, JSON.stringify(workshopIds))
+      localStorage.setItem(`profile_can_view_stock_${userId}`, String(canViewStock))
       if (data.first_name != null) localStorage.setItem(`profile_first_name_${userId}`, data.first_name)
       if (data.last_name != null) localStorage.setItem(`profile_last_name_${userId}`, data.last_name)
     } catch {
@@ -178,6 +205,7 @@ async function fetchUserProfile(userId: string): Promise<CachedProfile> {
       last_name: data.last_name ?? null,
       is_active: isActive,
       responsible_workshop_ids: workshopIds,
+      can_view_stock: canViewStock,
     }
   } catch {
     return defaultProfile
@@ -194,6 +222,7 @@ async function buildUser(sessionUser: { id: string; email?: string }): Promise<U
     last_name: profile.last_name,
     is_active: profile.is_active,
     responsible_workshop_ids: profile.responsible_workshop_ids,
+    can_view_stock: profile.can_view_stock,
   }
 }
 
@@ -406,6 +435,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isAdmin,
       isResponsible,
       responsibleWorkshopIds,
+      canViewStock: canAccessStock(user),
       canManageWorkshops: checkCanManageWorkshops(user),
       canDeleteWorkshops: checkCanDeleteWorkshops(user),
       canModifyInWorkshop: (workshopId?: string | null) =>

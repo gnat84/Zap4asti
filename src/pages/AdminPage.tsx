@@ -231,6 +231,11 @@ export function AdminPage() {
                             : 'Цеха не выбраны'}
                         </span>
                       )}
+                      {(u.role === 'admin' || u.can_view_stock) && (
+                        <span className="px-1.5 py-0.5 rounded font-medium bg-emerald-100 text-emerald-700">
+                          Склад
+                        </span>
+                      )}
                       {!isActive && (
                         <span className="px-1.5 py-0.5 rounded font-medium bg-red-100 text-red-700">
                           Деактивирован
@@ -335,6 +340,9 @@ function UserModal({ initialData, onClose }: UserModalProps) {
   const [selectedWorkshopIds, setSelectedWorkshopIds] = useState<string[]>(
     initialData?.responsible_workshop_ids ?? []
   )
+  const [canViewStock, setCanViewStock] = useState<boolean>(
+    Boolean(initialData?.can_view_stock)
+  )
   const [error, setError] = useState('')
 
   const initialSnapshotRef = useRef(
@@ -345,11 +353,19 @@ function UserModal({ initialData, onClose }: UserModalProps) {
       password: '',
       role: initialData?.role ?? 'user',
       selectedWorkshopIds: initialData?.responsible_workshop_ids ?? [],
+      canViewStock: Boolean(initialData?.can_view_stock),
     })
   )
   const isDirty =
-    JSON.stringify({ firstName, lastName, email, password, role, selectedWorkshopIds }) !==
-    initialSnapshotRef.current
+    JSON.stringify({
+      firstName,
+      lastName,
+      email,
+      password,
+      role,
+      selectedWorkshopIds,
+      canViewStock,
+    }) !== initialSnapshotRef.current
   const requestClose = useUnsavedClose(isDirty, onClose)
 
   const createUserMutation = useCreateUser()
@@ -379,6 +395,7 @@ function UserModal({ initialData, onClose }: UserModalProps) {
           email: email || null,
           role,
           responsibleWorkshopIds: role === 'responsible' ? selectedWorkshopIds : [],
+          canViewStock: role === 'admin' ? true : canViewStock,
         },
         {
           onSuccess: () => onClose(),
@@ -394,6 +411,7 @@ function UserModal({ initialData, onClose }: UserModalProps) {
           lastName: lastName || null,
           role,
           responsibleWorkshopIds: role === 'responsible' ? selectedWorkshopIds : [],
+          canViewStock: role === 'admin' ? true : canViewStock,
         },
         {
           onSuccess: () => onClose(),
@@ -533,6 +551,22 @@ function UserModal({ initialData, onClose }: UserModalProps) {
               </p>
             </div>
           )}
+
+          <div>
+            <label className="flex items-center gap-2.5 cursor-pointer text-sm text-gray-800">
+              <input
+                type="checkbox"
+                checked={role === 'admin' ? true : canViewStock}
+                disabled={role === 'admin'}
+                onChange={(e) => setCanViewStock(e.target.checked)}
+                className="w-4 h-4 accent-emerald-600 disabled:opacity-60"
+              />
+              <span>
+                Показывать кнопку «Склад» (таблица остатков)
+                {role === 'admin' && ' — всегда для admin'}
+              </span>
+            </label>
+          </div>
 
           <div className="flex gap-3 pt-2">
             <button

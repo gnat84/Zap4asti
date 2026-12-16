@@ -11,6 +11,7 @@ export interface ProfileUser {
   is_active?: boolean
   deactivated_at?: string | null
   responsible_workshop_ids?: string[] | null
+  can_view_stock?: boolean
   created_at: string
 }
 
@@ -43,6 +44,7 @@ export function useCreateUser() {
       lastName,
       role,
       responsibleWorkshopIds,
+      canViewStock,
     }: {
       email: string
       password: string
@@ -50,8 +52,15 @@ export function useCreateUser() {
       lastName?: string | null
       role?: string
       responsibleWorkshopIds?: string[]
+      canViewStock?: boolean
     }) => {
-      return createUser(email, password, { firstName, lastName, role, responsibleWorkshopIds })
+      return createUser(email, password, {
+        firstName,
+        lastName,
+        role,
+        responsibleWorkshopIds,
+        canViewStock,
+      })
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: userKeys.all })
@@ -73,6 +82,7 @@ export function useUpdateUser() {
       email?: string | null
       role?: string | null
       responsibleWorkshopIds?: string[]
+      canViewStock?: boolean
     }) => {
       return updateUser(userId, data)
     },

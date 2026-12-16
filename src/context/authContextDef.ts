@@ -7,6 +7,7 @@ export interface AuthContextType {
   isAdmin: boolean
   isResponsible: boolean
   responsibleWorkshopIds: string[]
+  canViewStock: boolean
   canManageWorkshops: boolean
   canDeleteWorkshops: boolean
   canModifyInWorkshop: (workshopId?: string | null) => boolean

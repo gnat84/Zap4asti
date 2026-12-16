@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
+import { useAuth } from '@/hooks/useAuth'
 import {
   useGoogleSheetStockConfig,
   useSaveGoogleSheetStockConfig,
@@ -14,6 +15,7 @@ interface GoogleSheetSettingsModalProps {
 }
 
 export function GoogleSheetSettingsModal({ onClose }: GoogleSheetSettingsModalProps) {
+  const { isAdmin } = useAuth()
   const { data: loadedConfig } = useGoogleSheetStockConfig()
   const saveMutation = useSaveGoogleSheetStockConfig()
 
@@ -50,7 +52,7 @@ export function GoogleSheetSettingsModal({ onClose }: GoogleSheetSettingsModalPr
     col_quantity: colQuantity.trim() || DEFAULT_GOOGLE_SHEET_CONFIG.col_quantity,
   }
 
-  const isDirty = JSON.stringify(currentConfig) !== initialSnapshotRef.current
+  const isDirty = isAdmin && JSON.stringify(currentConfig) !== initialSnapshotRef.current
   const requestClose = useUnsavedClose(isDirty, onClose)
 
   const handleTest = async () => {
@@ -100,7 +102,7 @@ export function GoogleSheetSettingsModal({ onClose }: GoogleSheetSettingsModalPr
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-lg font-semibold flex items-center gap-2">
             <FileSpreadsheet className="w-5 h-5 text-green-600" />
-            Настройка Google Таблицы (остатки)
+            Склад (Google Таблица)
           </h2>
           <button type="button" onClick={requestClose} className="p-1 text-gray-500 hover:text-gray-700">
             <X className="w-5 h-5" />
@@ -128,8 +130,9 @@ export function GoogleSheetSettingsModal({ onClose }: GoogleSheetSettingsModalPr
               type="text"
               value={sheetUrl}
               onChange={(e) => setSheetUrl(e.target.value)}
+              readOnly={!isAdmin}
               placeholder="https://docs.google.com/spreadsheets/d/..."
-              className="w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
+              className={`w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm ${!isAdmin ? 'bg-gray-50 text-gray-600' : ''}`}
             />
             <p className="text-xs text-gray-500 mt-1">
               В Google Таблице должен быть включён доступ на просмотр: «Все, у кого есть ссылка — Читатель».
@@ -145,7 +148,8 @@ export function GoogleSheetSettingsModal({ onClose }: GoogleSheetSettingsModalPr
                 type="text"
                 value={colCode1c}
                 onChange={(e) => setColCode1c(e.target.value)}
-                className="w-full px-2.5 py-2 border border-gray-300 rounded-lg text-sm"
+                readOnly={!isAdmin}
+                className={`w-full px-2.5 py-2 border border-gray-300 rounded-lg text-sm ${!isAdmin ? 'bg-gray-50 text-gray-600' : ''}`}
               />
             </div>
             <div>
@@ -156,7 +160,8 @@ export function GoogleSheetSettingsModal({ onClose }: GoogleSheetSettingsModalPr
                 type="text"
                 value={colNomenclature}
                 onChange={(e) => setColNomenclature(e.target.value)}
-                className="w-full px-2.5 py-2 border border-gray-300 rounded-lg text-sm"
+                readOnly={!isAdmin}
+                className={`w-full px-2.5 py-2 border border-gray-300 rounded-lg text-sm ${!isAdmin ? 'bg-gray-50 text-gray-600' : ''}`}
               />
             </div>
             <div>
@@ -167,7 +172,8 @@ export function GoogleSheetSettingsModal({ onClose }: GoogleSheetSettingsModalPr
                 type="text"
                 value={colQuantity}
                 onChange={(e) => setColQuantity(e.target.value)}
-                className="w-full px-2.5 py-2 border border-gray-300 rounded-lg text-sm"
+                readOnly={!isAdmin}
+                className={`w-full px-2.5 py-2 border border-gray-300 rounded-lg text-sm ${!isAdmin ? 'bg-gray-50 text-gray-600' : ''}`}
               />
             </div>
           </div>
@@ -217,15 +223,17 @@ export function GoogleSheetSettingsModal({ onClose }: GoogleSheetSettingsModalPr
               onClick={requestClose}
               className="flex-1 px-4 py-2.5 text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg font-medium"
             >
-              Отмена
+              {isAdmin ? 'Отмена' : 'Закрыть'}
             </button>
-            <button
-              type="submit"
-              disabled={saveMutation.isPending}
-              className="flex-1 px-4 py-2.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 font-medium"
-            >
-              {saveMutation.isPending ? 'Сохранение...' : 'Сохранить'}
-            </button>
+            {isAdmin && (
+              <button
+                type="submit"
+                disabled={saveMutation.isPending}
+                className="flex-1 px-4 py-2.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 font-medium"
+              >
+                {saveMutation.isPending ? 'Сохранение...' : 'Сохранить'}
+              </button>
+            )}
           </div>
         </form>
       </div>

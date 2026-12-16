@@ -80,3 +80,14 @@ export function formatRoleLabel(role: string | null | undefined): string {
   if (role === 'responsible') return 'Ответственный'
   return 'Пользователь'
 }
+
+/**
+ * Returns true when active user can see the "Склад" button in the sidebar.
+ */
+export function canAccessStock(
+  user: Pick<User, 'role' | 'is_active' | 'can_view_stock'> | null | undefined
+): boolean {
+  if (!user || user.is_active === false) return false
+  if (user.role === 'admin') return true
+  return user.can_view_stock === true
+}

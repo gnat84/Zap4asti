@@ -11,6 +11,7 @@ export async function createUser(
     lastName?: string | null
     role?: string
     responsibleWorkshopIds?: string[]
+    canViewStock?: boolean
   }
 ) {
   const res = await fetch(`${baseUrl}/auth/v1/signup`, {
@@ -35,7 +36,7 @@ export async function createUser(
   const { error } = await supabase.rpc('confirm_user_email', { user_email: email })
   if (error) throw new Error(error.message)
 
-  // Ensure first_name, last_name, role and workshop assignments are persisted
+  // Ensure first_name, last_name, role and permissions are persisted
   const userId = data?.user?.id || data?.id
   if (userId) {
     const updates: Record<string, unknown> = {}
@@ -44,6 +45,9 @@ export async function createUser(
     if (extra?.role) updates.role = extra.role
     if (extra?.role === 'responsible') {
       updates.responsible_workshop_ids = extra.responsibleWorkshopIds ?? []
+    }
+    if (extra?.canViewStock !== undefined) {
+      updates.can_view_stock = Boolean(extra.canViewStock)
     }
 
     if (Object.keys(updates).length > 0) {
@@ -63,6 +67,7 @@ export async function updateUser(
     email?: string | null
     role?: string | null
     responsibleWorkshopIds?: string[]
+    canViewStock?: boolean
   }
 ) {
   const params: Record<string, unknown> = {
@@ -75,6 +80,9 @@ export async function updateUser(
   if (data.responsibleWorkshopIds !== undefined) {
     params.new_responsible_workshop_ids =
       data.role === 'responsible' ? data.responsibleWorkshopIds : []
+  }
+  if (data.canViewStock !== undefined) {
+    params.new_can_view_stock = Boolean(data.canViewStock)
   }
 
   const { error } = await supabase.rpc('admin_update_user', params)

@@ -43,7 +43,7 @@ export function Sidebar({ onAddWorkshop, onSearch, onOpenStock, onClose }: Sideb
   const [showPassword, setShowPassword] = useState(false)
   const [showUploadModal, setShowUploadModal] = useState(false)
   const location = useLocation()
-  const { isAdmin, canManageWorkshops } = useAuth()
+  const { isAdmin, canManageWorkshops, canViewStock } = useAuth()
   const { data: trashItems = [] } = useTrashItems(isAdmin)
 
   useBackButtonHandler(showPasswordConfirm, () => setShowPasswordConfirm(false))
@@ -202,7 +202,7 @@ export function Sidebar({ onAddWorkshop, onSearch, onOpenStock, onClose }: Sideb
             )}
           </Link>
         )}
-        {isAdmin && onOpenStock && (
+        {canViewStock && onOpenStock && (
           <button
             type="button"
             onClick={onOpenStock}
