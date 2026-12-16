@@ -2,12 +2,14 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '@/hooks/useAuth'
 import { useDeletePart } from '@/hooks/useParts'
+import { useGoogleSheetStock } from '@/hooks/useGoogleSheetStock'
+import { lookupQuantityByInventoryNumber } from '@/lib/googleSheets'
 import { useBackButtonHandler } from '@/hooks/useBackButton'
 import { resolvePhotoUrls, resolveFileUrls, firstUrl } from '@/lib/utils'
 import { PartForm } from './PartForm'
 import { ImageViewer } from './ImageViewer'
 import { BranchPickerModal } from './BranchPickerModal'
-import { Pencil, Trash2, ExternalLink, FileText, Package, BatteryCharging, Battery, Copy } from 'lucide-react'
+import { Pencil, Trash2, ExternalLink, FileText, Package, BatteryCharging, Battery, Copy, HardDrive } from 'lucide-react'
 import type { Part } from '@/types'
 
 interface PartTableProps {
@@ -15,11 +17,15 @@ interface PartTableProps {
 }
 
 export function PartTable({ parts }: PartTableProps) {
-  const { isAdmin } = useAuth()
+  const { isAdmin, canModifyInWorkshop, canDeleteInWorkshop } = useAuth()
   const [editingPart, setEditingPart] = useState<Part | null>(null)
   const [copyingPart, setCopyingPart] = useState<Part | null>(null)
   const [viewImage, setViewImage] = useState<string | null>(null)
   const deletePart = useDeletePart()
+
+  const hasStockInventory = parts.some((p) => p.in_stock && p.inventory_number)
+  const { data: stockData, isConfigured: isSheetConfigured, isLoading: stockLoading } =
+    useGoogleSheetStock(hasStockInventory)
 
   useBackButtonHandler(Boolean(viewImage), () => setViewImage(null))
   useBackButtonHandler(Boolean(editingPart), () => setEditingPart(null))
@@ -49,6 +55,7 @@ export function PartTable({ parts }: PartTableProps) {
               <th className="text-left py-3 px-4 text-sm font-medium text-gray-500">Описание</th>
               <th className="text-left py-3 px-4 text-sm font-medium text-gray-500">Фото</th>
               <th className="text-left py-3 px-4 text-sm font-medium text-gray-500">Наличие</th>
+              <th className="text-left py-3 px-4 text-sm font-medium text-gray-500">Количество</th>
               {isAdmin && <th className="text-left py-3 px-4 text-sm font-medium text-gray-500">Учётный номер</th>}
               {isAdmin && <th className="text-left py-3 px-4 text-sm font-medium text-gray-500">Место хранения</th>}
               <th className="text-left py-3 px-4 text-sm font-medium text-gray-500">Файл</th>
@@ -61,6 +68,12 @@ export function PartTable({ parts }: PartTableProps) {
           <tbody>
             {parts.map((part) => {
               const firstPhoto = firstUrl(resolvePhotoUrls(part))
+              const canModify = canModifyInWorkshop(part.workshop_id)
+              const canDelete = canDeleteInWorkshop(part.workshop_id)
+              const stockQty =
+                part.in_stock && part.inventory_number && isSheetConfigured
+                  ? lookupQuantityByInventoryNumber(stockData?.stockMap, part.inventory_number)
+                  : null
               return (
                 <tr
                   key={part.id}
@@ -82,6 +95,12 @@ export function PartTable({ parts }: PartTableProps) {
                         <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-semibold rounded-full bg-teal-100 text-teal-800">
                           <Battery className="w-3 h-3" />
                           Батарейка
+                        </span>
+                      )}
+                      {part.has_image && (part.images?.length ?? 0) > 0 && (
+                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-semibold rounded-full bg-indigo-100 text-indigo-800">
+                          <HardDrive className="w-3 h-3" />
+                          Образ
                         </span>
                       )}
                     </div>
@@ -106,6 +125,23 @@ export function PartTable({ parts }: PartTableProps) {
                     }`}>
                       {part.in_stock ? 'В наличии' : 'Нет'}
                     </span>
+                  </td>
+                  <td className="py-3 px-4 text-sm text-gray-700">
+                    {part.in_stock && part.inventory_number ? (
+                      !isSheetConfigured ? (
+                        '—'
+                      ) : stockLoading ? (
+                        <span className="text-xs text-gray-400">...</span>
+                      ) : stockQty !== null ? (
+                        <span className="inline-block px-2 py-0.5 text-xs font-semibold rounded bg-blue-50 text-blue-800 border border-blue-200">
+                          {stockQty}
+                        </span>
+                      ) : (
+                        <span className="text-xs text-gray-400">Нет в табл.</span>
+                      )
+                    ) : (
+                      '—'
+                    )}
                   </td>
                   {isAdmin && <td className="py-3 px-4 text-sm">{part.inventory_number}</td>}
                   {isAdmin && <td className="py-3 px-4 text-sm">{part.storage_location}</td>}
@@ -135,10 +171,12 @@ export function PartTable({ parts }: PartTableProps) {
                       >
                         <Copy className="w-4 h-4" />
                       </button>
-                      <button onClick={() => setEditingPart(part)} className="text-gray-500 hover:text-gray-700" title="Редактировать">
-                        <Pencil className="w-4 h-4" />
-                      </button>
-                      {isAdmin && (
+                      {canModify && (
+                        <button onClick={() => setEditingPart(part)} className="text-gray-500 hover:text-gray-700" title="Редактировать">
+                          <Pencil className="w-4 h-4" />
+                        </button>
+                      )}
+                      {canDelete && (
                         <button onClick={() => handleDelete(part)} className="text-red-500 hover:text-red-700" title="Удалить">
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -155,6 +193,12 @@ export function PartTable({ parts }: PartTableProps) {
       <div className="md:hidden space-y-3">
         {parts.map((part) => {
           const firstPhoto = firstUrl(resolvePhotoUrls(part))
+          const canModify = canModifyInWorkshop(part.workshop_id)
+          const canDelete = canDeleteInWorkshop(part.workshop_id)
+          const stockQty =
+            part.in_stock && part.inventory_number && isSheetConfigured
+              ? lookupQuantityByInventoryNumber(stockData?.stockMap, part.inventory_number)
+              : null
           return (
             <div
               key={part.id}
@@ -193,6 +237,12 @@ export function PartTable({ parts }: PartTableProps) {
                             Батарейка
                           </span>
                         )}
+                        {part.has_image && (part.images?.length ?? 0) > 0 && (
+                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-semibold rounded-full bg-indigo-100 text-indigo-800 shrink-0">
+                            <HardDrive className="w-3 h-3" />
+                            Образ
+                          </span>
+                        )}
                       </div>
                       {part.model && (
                         <p className="text-xs text-gray-500 mt-0.5 truncate">Модель: {part.model}</p>
@@ -210,6 +260,20 @@ export function PartTable({ parts }: PartTableProps) {
                     <p className="text-sm text-gray-500 mt-1 line-clamp-2">{part.description}</p>
                   )}
                   <div className="flex flex-wrap gap-x-3 gap-y-1 mt-2 text-xs text-gray-500">
+                    {part.in_stock && part.inventory_number && (
+                      <span>
+                        Кол-во:{' '}
+                        <strong className="text-blue-700">
+                          {!isSheetConfigured
+                            ? '—'
+                            : stockLoading
+                              ? '...'
+                              : stockQty !== null
+                                ? stockQty
+                                : 'нет в табл.'}
+                        </strong>
+                      </span>
+                    )}
                     {isAdmin && part.inventory_number && (
                       <span>Учётный № {part.inventory_number}</span>
                     )}
@@ -250,13 +314,15 @@ export function PartTable({ parts }: PartTableProps) {
                     >
                       <Copy className="w-4 h-4" />
                     </button>
-                    <button
-                      onClick={(e) => { e.stopPropagation(); setEditingPart(part) }}
-                      className="p-2 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-md"
-                    >
-                      <Pencil className="w-4 h-4" />
-                    </button>
-                    {isAdmin && (
+                    {canModify && (
+                      <button
+                        onClick={(e) => { e.stopPropagation(); setEditingPart(part) }}
+                        className="p-2 text-gray-500 hover:text-gray-700 hover:bg-gray-100 rounded-md"
+                      >
+                        <Pencil className="w-4 h-4" />
+                      </button>
+                    )}
+                    {canDelete && (
                       <button
                         onClick={(e) => { e.stopPropagation(); handleDelete(part) }}
                         className="p-2 text-red-500 hover:text-red-700 hover:bg-red-50 rounded-md"

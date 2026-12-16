@@ -1,5 +1,5 @@
 import { useState, useRef } from 'react'
-import { uploadToStorage } from '@/lib/storage'
+import { uploadToStorage, type UploadProgressState } from '@/lib/storage'
 import { useAuth } from '@/hooks/useAuth'
 import { useCreatePart, useUpdatePart } from '@/hooks/useParts'
 import { useBatteryThresholds } from '@/hooks/useBatterySettings'
@@ -10,12 +10,14 @@ import {
   syncBatteryMeasurements,
   syncBatteryReplacements,
 } from '@/lib/batteries'
-import { resolvePhotoUrls, resolveFileUrls, firstUrl } from '@/lib/utils'
+import { resolvePhotoUrls, resolveFileUrls, firstUrl, createEmptyPartImage } from '@/lib/utils'
 import { CachedImg } from './CachedImg'
 import { AutocompleteInput } from './AutocompleteInput'
 import { UpsFieldsSection } from './UpsFieldsSection'
+import { ImageFieldsSection } from './ImageFieldsSection'
+import { UploadProgressBar } from './UploadProgressBar'
 import { X, Upload, FileText, Camera } from 'lucide-react'
-import type { BatteryMeasurement, BatteryPlacement, BatteryReplacement, Part } from '@/types'
+import type { BatteryMeasurement, BatteryPlacement, BatteryReplacement, Part, PartImageItem } from '@/types'
 
 interface PartFormProps {
   workshopId: string
@@ -58,10 +60,18 @@ export function PartForm({ workshopId, lineId, onClose, initialData }: PartFormP
       ? syncBatteryMeasurements(initialCount, initialData?.battery_measurements)
       : []
   )
+  const [hasImage, setHasImage] = useState(
+    Boolean(initialData?.has_image || (initialData?.images && initialData.images.length > 0))
+  )
+  const [partImages, setPartImages] = useState<PartImageItem[]>(
+    () => (initialData?.images ? initialData.images.map((item) => ({ ...item })) : [])
+  )
   const [photoUrls, setPhotoUrls] = useState<string[]>(resolvePhotoUrls(initialData ?? {}))
   const [fileUrls, setFileUrls] = useState<string[]>(resolveFileUrls(initialData ?? {}))
   const [error, setError] = useState('')
   const [uploading, setUploading] = useState(false)
+  const [photoProgress, setPhotoProgress] = useState<UploadProgressState | null>(null)
+  const [fileProgress, setFileProgress] = useState<UploadProgressState | null>(null)
   const photoRef = useRef<HTMLInputElement>(null)
   const cameraRef = useRef<HTMLInputElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
@@ -82,7 +92,7 @@ export function PartForm({ workshopId, lineId, onClose, initialData }: PartFormP
       batteryModel: initialData?.battery_model ?? '',
       batterySize: initialData?.battery_size ?? '',
       batteryCountStr: initialCount !== null && initialCount > 0 ? String(initialCount) : '',
-      replacements:
+      battery_replacements:
         initialCount && initialCount > 0
           ? syncBatteryReplacements(initialCount, initialData?.battery_replacements)
           : [],
@@ -90,6 +100,8 @@ export function PartForm({ workshopId, lineId, onClose, initialData }: PartFormP
         initialCount && initialCount > 0
           ? syncBatteryMeasurements(initialCount, initialData?.battery_measurements)
           : [],
+      hasImage: Boolean(initialData?.has_image || (initialData?.images && initialData.images.length > 0)),
+      partImages: initialData?.images ? initialData.images.map((item) => ({ ...item })) : [],
       photoUrls: resolvePhotoUrls(initialData ?? {}),
       fileUrls: resolveFileUrls(initialData ?? {}),
     })
@@ -112,6 +124,8 @@ export function PartForm({ workshopId, lineId, onClose, initialData }: PartFormP
       batteryCountStr,
       replacements,
       measurements,
+      hasImage,
+      partImages,
       photoUrls,
       fileUrls,
     }) !== initialSnapshotRef.current
@@ -120,46 +134,64 @@ export function PartForm({ workshopId, lineId, onClose, initialData }: PartFormP
   const createPart = useCreatePart()
   const updatePart = useUpdatePart()
 
-  const uploadFile = async (file: File, folder: string): Promise<string | null> => {
+  const uploadBatchWithProgress = async (
+    files: File[],
+    folder: string,
+    setProgress: (state: UploadProgressState | null) => void,
+    onUrl: (url: string) => void
+  ) => {
+    setUploading(true)
     try {
-      return await uploadToStorage(file, folder)
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i]
+        setProgress({
+          fileName: file.name,
+          currentIndex: i + 1,
+          totalFiles: files.length,
+          percent: 0,
+        })
+        const url = await uploadToStorage(file, folder, 'parts-files', (percent) => {
+          setProgress({
+            fileName: file.name,
+            currentIndex: i + 1,
+            totalFiles: files.length,
+            percent,
+          })
+        })
+        if (url) onUrl(url)
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Ошибка загрузки')
-      return null
+    } finally {
+      setProgress(null)
+      setUploading(false)
     }
   }
 
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files
     if (!files || files.length === 0) return
-    setUploading(true)
-    for (const file of Array.from(files)) {
-      const url = await uploadFile(file, 'photos')
-      if (url) setPhotoUrls(prev => [...prev, url])
-    }
-    setUploading(false)
+    await uploadBatchWithProgress(Array.from(files), 'photos', setPhotoProgress, (url) => {
+      setPhotoUrls((prev) => [...prev, url])
+    })
     if (photoRef.current) photoRef.current.value = ''
   }
 
   const handleCameraUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     if (!file) return
-    setUploading(true)
-    const url = await uploadFile(file, 'photos')
-    if (url) setPhotoUrls(prev => [...prev, url])
-    setUploading(false)
+    await uploadBatchWithProgress([file], 'photos', setPhotoProgress, (url) => {
+      setPhotoUrls((prev) => [...prev, url])
+    })
     if (cameraRef.current) cameraRef.current.value = ''
   }
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files
     if (!files || files.length === 0) return
-    setUploading(true)
-    for (const file of Array.from(files)) {
-      const url = await uploadFile(file, 'files')
-      if (url) setFileUrls(prev => [...prev, url])
-    }
-    setUploading(false)
+    await uploadBatchWithProgress(Array.from(files), 'files', setFileProgress, (url) => {
+      setFileUrls((prev) => [...prev, url])
+    })
     if (fileRef.current) fileRef.current.value = ''
   }
 
@@ -201,9 +233,32 @@ export function PartForm({ workshopId, lineId, onClose, initialData }: PartFormP
     }
   }
 
+  const handleToggleHasImage = (checked: boolean) => {
+    setHasImage(checked)
+    if (checked && partImages.length === 0) {
+      setPartImages([createEmptyPartImage()])
+    }
+  }
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
     setError('')
+
+    const cleanedImages = hasImage
+      ? partImages
+          .map((img) => ({
+            ...img,
+            name: img.name?.trim() || null,
+            path: img.path.trim(),
+            created_at: img.created_at || null,
+          }))
+          .filter((img) => img.path !== '')
+      : []
+
+    if (hasImage && cleanedImages.length === 0) {
+      setError('Укажите путь хотя бы к одному образу или снимите галочку «Образ»')
+      return
+    }
 
     const hasPowerSource = isUps || isBattery
     const parsedCount = parseInt(batteryCountStr, 10)
@@ -232,6 +287,8 @@ export function PartForm({ workshopId, lineId, onClose, initialData }: PartFormP
         hasPowerSource && validCount > 0 ? syncBatteryReplacements(validCount, replacements) : null,
       battery_measurements:
         hasPowerSource && validCount > 0 ? syncBatteryMeasurements(validCount, measurements) : null,
+      has_image: hasImage && cleanedImages.length > 0,
+      images: hasImage && cleanedImages.length > 0 ? cleanedImages : null,
       workshop_id: workshopId,
       line_id: lineId,
     }
@@ -311,7 +368,20 @@ export function PartForm({ workshopId, lineId, onClose, initialData }: PartFormP
               />
               <span>Батарейка</span>
             </label>
+            <label htmlFor="hasImage" className="flex items-center gap-2.5 cursor-pointer text-sm font-medium text-gray-700">
+              <input
+                type="checkbox"
+                id="hasImage"
+                checked={hasImage}
+                onChange={(e) => handleToggleHasImage(e.target.checked)}
+                className="w-4 h-4 accent-indigo-600"
+              />
+              <span>Образ</span>
+            </label>
           </div>
+          {hasImage && (
+            <ImageFieldsSection images={partImages} onChange={setPartImages} />
+          )}
           {(isUps || isBattery) && (
             <UpsFieldsSection
               mode={isUps ? 'ups' : 'battery'}
@@ -418,6 +488,7 @@ export function PartForm({ workshopId, lineId, onClose, initialData }: PartFormP
                 {uploading ? 'Загрузка...' : 'Камера'}
               </button>
             </div>
+            <UploadProgressBar progress={photoProgress} className="mt-2" />
             {photoUrls.length > 0 && (
               <div className="mt-2 flex flex-wrap gap-2">
                 {photoUrls.map((url, i) => (
@@ -448,6 +519,7 @@ export function PartForm({ workshopId, lineId, onClose, initialData }: PartFormP
               <Upload className="w-4 h-4" />
               {uploading ? 'Загрузка...' : 'Добавить файл'}
             </button>
+            <UploadProgressBar progress={fileProgress} className="mt-2" />
             {fileUrls.length > 0 && (
               <div className="mt-2 space-y-1">
                 {fileUrls.map((url, i) => {

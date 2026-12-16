@@ -1,15 +1,61 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
+import { softDeleteEntity, trashKeys } from './useTrash'
 import type { Part } from '@/types'
 import type { UpsPartWithLocation } from '@/lib/batteries'
+
+export interface ImagePartWithLocation extends Part {
+  workshop_name?: string
+  section_name?: string
+  line_name?: string
+}
 
 export const partKeys = {
   all: ['parts'] as const,
   lists: () => [...partKeys.all, 'list'] as const,
   list: (lineId: string) => [...partKeys.lists(), lineId] as const,
   ups: () => [...partKeys.all, 'ups'] as const,
+  images: () => [...partKeys.all, 'images'] as const,
   details: () => [...partKeys.all, 'detail'] as const,
   detail: (id: string) => [...partKeys.details(), id] as const,
+}
+
+export function useAllImagesParts() {
+  return useQuery({
+    queryKey: partKeys.images(),
+    queryFn: async () => {
+      let { data, error } = await supabase
+        .from('parts')
+        .select('*, workshops(name), lines(name, section_id, sections(name))')
+        .eq('has_image', true)
+        .is('deleted_at', null)
+        .order('name')
+      if (error) {
+        const fallback = await supabase
+          .from('parts')
+          .select('*, workshops(name), lines(name)')
+          .eq('has_image', true)
+          .order('name')
+        if (fallback.error) return [] as ImagePartWithLocation[]
+        data = fallback.data
+        error = null
+      }
+      return (data ?? [])
+        .filter((row) => !(row as Part).deleted_at)
+        .map((row) => {
+          const typed = row as Part & {
+            workshops?: { name?: string } | null
+            lines?: { name?: string; sections?: { name?: string } | null } | null
+          }
+          return {
+            ...typed,
+            workshop_name: typed.workshops?.name,
+            section_name: typed.lines?.sections?.name,
+            line_name: typed.lines?.name,
+          } as ImagePartWithLocation
+        })
+    },
+  })
 }
 
 export function useUpsParts() {
@@ -20,10 +66,11 @@ export function useUpsParts() {
         .from('parts')
         .select('*, workshops(name), lines(name)')
         .or('is_ups.eq.true,is_battery.eq.true')
+        .is('deleted_at', null)
         .order('battery_size', { ascending: true, nullsFirst: false })
         .order('battery_model', { ascending: true, nullsFirst: false })
       if (error) {
-        // Fallback if migration 025 (is_battery) is not applied yet
+        // Fallback if migration 025 or 029 is not applied yet
         const fallback = await supabase
           .from('parts')
           .select('*, workshops(name), lines(name)')
@@ -34,14 +81,16 @@ export function useUpsParts() {
         data = fallback.data
         error = null
       }
-      return (data ?? []).map((row) => {
-        const typed = row as Part & { workshops?: { name?: string } | null; lines?: { name?: string } | null }
-        return {
-          ...typed,
-          workshop_name: typed.workshops?.name,
-          line_name: typed.lines?.name,
-        } as UpsPartWithLocation
-      })
+      return (data ?? [])
+        .filter((row) => !(row as Part).deleted_at)
+        .map((row) => {
+          const typed = row as Part & { workshops?: { name?: string } | null; lines?: { name?: string } | null }
+          return {
+            ...typed,
+            workshop_name: typed.workshops?.name,
+            line_name: typed.lines?.name,
+          } as UpsPartWithLocation
+        })
     },
   })
 }
@@ -55,6 +104,7 @@ export function useParts(lineId: string | undefined) {
         .from('parts')
         .select('*, created_by_user, updated_by_user')
         .eq('line_id', lineId)
+        .is('deleted_at', null)
         .order('name')
       if (error) {
         const fallback = await supabase
@@ -63,7 +113,7 @@ export function useParts(lineId: string | undefined) {
           .eq('line_id', lineId)
           .order('name')
         if (fallback.error) throw fallback.error
-        return fallback.data as Part[]
+        return ((fallback.data ?? []) as Part[]).filter((p) => !p.deleted_at)
       }
       return data as Part[]
     },
@@ -80,6 +130,7 @@ export function usePart(id: string | undefined) {
         .from('parts')
         .select('*, created_by_user, updated_by_user')
         .eq('id', id)
+        .is('deleted_at', null)
         .single()
       if (error) {
         const fallback = await supabase
@@ -88,7 +139,8 @@ export function usePart(id: string | undefined) {
           .eq('id', id)
           .single()
         if (fallback.error) throw fallback.error
-        return fallback.data as Part
+        const row = fallback.data as Part
+        return row.deleted_at ? null : row
       }
       return data as Part
     },
@@ -111,12 +163,27 @@ export function useCreatePart() {
         .insert(insertData)
         .select()
         .single()
-      if (error) throw error
+      if (error) {
+        const msg = (error.message || '').toLowerCase()
+        if ((msg.includes('has_image') || msg.includes('images')) && !part.has_image) {
+          // eslint-disable-next-line @typescript-eslint/no-unused-vars
+          const { has_image: _hi, images: _im, ...withoutImages } = insertData
+          const fallback = await supabase
+            .from('parts')
+            .insert(withoutImages)
+            .select()
+            .single()
+          if (fallback.error) throw fallback.error
+          return fallback.data
+        }
+        throw error
+      }
       return data
     },
     onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({ queryKey: partKeys.list(variables.line_id) })
       queryClient.invalidateQueries({ queryKey: partKeys.ups() })
+      queryClient.invalidateQueries({ queryKey: partKeys.images() })
     },
   })
 }
@@ -146,7 +213,20 @@ export function useUpdatePart() {
         .from('parts')
         .update(updateData)
         .eq('id', id)
-      if (error) throw error
+      if (error) {
+        const msg = (error.message || '').toLowerCase()
+        if ((msg.includes('has_image') || msg.includes('images')) && !cleanUpdates.has_image) {
+          // eslint-disable-next-line @typescript-eslint/no-unused-vars
+          const { has_image: _hi, images: _im, ...withoutImages } = updateData
+          const fallback = await supabase
+            .from('parts')
+            .update(withoutImages)
+            .eq('id', id)
+          if (fallback.error) throw fallback.error
+          return
+        }
+        throw error
+      }
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: partKeys.all })
@@ -159,15 +239,13 @@ export function useDeletePart() {
 
   return useMutation({
     mutationFn: async ({ id }: { id: string; lineId: string }) => {
-      const { error } = await supabase
-        .from('parts')
-        .delete()
-        .eq('id', id)
-      if (error) throw error
+      await softDeleteEntity('part', id)
     },
     onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({ queryKey: partKeys.list(variables.lineId) })
       queryClient.invalidateQueries({ queryKey: partKeys.ups() })
+      queryClient.invalidateQueries({ queryKey: partKeys.images() })
+      queryClient.invalidateQueries({ queryKey: trashKeys.all })
     },
   })
 }
@@ -207,6 +285,8 @@ export function useCopyPart() {
         battery_count: sourcePart.battery_count,
         battery_replacements: sourcePart.battery_replacements,
         battery_measurements: sourcePart.battery_measurements,
+        has_image: sourcePart.has_image ?? false,
+        images: sourcePart.images ?? null,
         workshop_id: targetWorkshopId,
         line_id: targetLineId,
         created_by: user?.id || null,

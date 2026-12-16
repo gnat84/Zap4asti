@@ -6,7 +6,12 @@ const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY
 export async function createUser(
   email: string,
   password: string,
-  extra?: { firstName?: string | null; lastName?: string | null; role?: string }
+  extra?: {
+    firstName?: string | null
+    lastName?: string | null
+    role?: string
+    responsibleWorkshopIds?: string[]
+  }
 ) {
   const res = await fetch(`${baseUrl}/auth/v1/signup`, {
     method: 'POST',
@@ -30,16 +35,20 @@ export async function createUser(
   const { error } = await supabase.rpc('confirm_user_email', { user_email: email })
   if (error) throw new Error(error.message)
 
-  // Ensure first_name, last_name, role are persisted if user was created
+  // Ensure first_name, last_name, role and workshop assignments are persisted
   const userId = data?.user?.id || data?.id
   if (userId) {
-    const updates: Record<string, string | null> = {}
+    const updates: Record<string, unknown> = {}
     if (extra?.firstName !== undefined) updates.first_name = extra.firstName?.trim() || null
     if (extra?.lastName !== undefined) updates.last_name = extra.lastName?.trim() || null
     if (extra?.role) updates.role = extra.role
+    if (extra?.role === 'responsible') {
+      updates.responsible_workshop_ids = extra.responsibleWorkshopIds ?? []
+    }
 
     if (Object.keys(updates).length > 0) {
-      await supabase.from('profiles').update(updates).eq('id', userId)
+      const { error: profErr } = await supabase.from('profiles').update(updates).eq('id', userId)
+      if (profErr) throw new Error(profErr.message)
     }
   }
 
@@ -53,15 +62,22 @@ export async function updateUser(
     lastName?: string | null
     email?: string | null
     role?: string | null
+    responsibleWorkshopIds?: string[]
   }
 ) {
-  const { error } = await supabase.rpc('admin_update_user', {
+  const params: Record<string, unknown> = {
     target_user_id: userId,
     new_first_name: data.firstName !== undefined ? (data.firstName?.trim() || null) : null,
     new_last_name: data.lastName !== undefined ? (data.lastName?.trim() || null) : null,
     new_email: data.email?.trim() || null,
     new_role: data.role || null,
-  })
+  }
+  if (data.responsibleWorkshopIds !== undefined) {
+    params.new_responsible_workshop_ids =
+      data.role === 'responsible' ? data.responsibleWorkshopIds : []
+  }
+
+  const { error } = await supabase.rpc('admin_update_user', params)
   if (error) throw new Error(error.message)
 }
 

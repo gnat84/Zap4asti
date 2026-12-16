@@ -1,7 +1,10 @@
-import { useState, useRef } from 'react'
+import { useState, useRef, useMemo } from 'react'
 import { useAuth } from '@/hooks/useAuth'
+import { useWorkshops } from '@/hooks/useWorkshops'
 import { Navigate } from 'react-router-dom'
 import { Breadcrumb } from '@/components/Breadcrumb'
+import { formatRoleLabel } from '@/lib/permissions'
+import { GoogleSheetSettingsModal } from '@/components/GoogleSheetSettingsModal'
 import {
   useUsers,
   useCreateUser,
@@ -12,7 +15,7 @@ import {
   useSetUserActiveStatus,
   type ProfileUser,
 } from '@/hooks/useUsers'
-import { Users, Shield, ShieldOff, Plus, Key, Trash2, Pencil, X, UserX, UserCheck } from 'lucide-react'
+import { Users, Shield, ShieldOff, Plus, Key, Trash2, Pencil, X, UserX, UserCheck, UserCog, FileSpreadsheet } from 'lucide-react'
 import { useBackButtonHandler } from '@/hooks/useBackButton'
 import { useUnsavedClose } from '@/hooks/useUnsavedClose'
 import { formatDate } from '@/lib/utils'
@@ -20,6 +23,7 @@ import { formatDate } from '@/lib/utils'
 export function AdminPage() {
   const { user: currentUser, isAdmin, loading: authLoading } = useAuth()
   const [showCreate, setShowCreate] = useState(false)
+  const [showSheetSettings, setShowSheetSettings] = useState(false)
   const [editingUser, setEditingUser] = useState<ProfileUser | null>(null)
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all')
   const [actionError, setActionError] = useState('')
@@ -30,6 +34,14 @@ export function AdminPage() {
   })
 
   const { data: users = [], isLoading, error } = useUsers()
+  const { data: workshops = [] } = useWorkshops()
+  const workshopNameById = useMemo(() => {
+    const map: Record<string, string> = {}
+    workshops.forEach((w) => {
+      map[w.id] = w.name
+    })
+    return map
+  }, [workshops])
   const deleteUserMutation = useDeleteUser()
   const resetPasswordMutation = useResetPassword()
   const toggleRoleMutation = useToggleRole()
@@ -98,15 +110,25 @@ export function AdminPage() {
   return (
     <div>
       <Breadcrumb items={[{ label: 'Пользователи', path: '/admin' }]} />
-      <div className="flex items-center justify-between mb-5">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-5">
         <h2 className="text-xl md:text-2xl font-bold">Пользователи</h2>
-        <button
-          onClick={() => setShowCreate(true)}
-          className="flex items-center gap-2 px-4 py-2.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm font-medium"
-        >
-          <Plus className="w-4 h-4" />
-          Добавить
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => setShowSheetSettings(true)}
+            className="flex items-center gap-2 px-3 py-2.5 border border-green-300 bg-green-50 text-green-800 rounded-lg hover:bg-green-100 text-sm font-medium"
+          >
+            <FileSpreadsheet className="w-4 h-4" />
+            Таблица остатков
+          </button>
+          <button
+            onClick={() => setShowCreate(true)}
+            className="flex items-center gap-2 px-4 py-2.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm font-medium"
+          >
+            <Plus className="w-4 h-4" />
+            Добавить
+          </button>
+        </div>
       </div>
 
       {(error || actionError) && (
@@ -177,13 +199,17 @@ export function AdminPage() {
                         ? 'bg-red-100'
                         : u.role === 'admin'
                           ? 'bg-purple-100'
-                          : 'bg-gray-100'
+                          : u.role === 'responsible'
+                            ? 'bg-blue-100'
+                            : 'bg-gray-100'
                     }`}
                   >
                     {!isActive ? (
                       <UserX className="w-5 h-5 text-red-600" />
                     ) : u.role === 'admin' ? (
                       <Shield className="w-5 h-5 text-purple-600" />
+                    ) : u.role === 'responsible' ? (
+                      <UserCog className="w-5 h-5 text-blue-600" />
                     ) : (
                       <Users className="w-5 h-5 text-gray-500" />
                     )}
@@ -203,11 +229,20 @@ export function AdminPage() {
                         className={`px-1.5 py-0.5 rounded font-medium ${
                           u.role === 'admin'
                             ? 'bg-purple-100 text-purple-700'
-                            : 'bg-gray-100 text-gray-600'
+                            : u.role === 'responsible'
+                              ? 'bg-blue-100 text-blue-700'
+                              : 'bg-gray-100 text-gray-600'
                         }`}
                       >
-                        {u.role}
+                        {formatRoleLabel(u.role)}
                       </span>
+                      {u.role === 'responsible' && (
+                        <span className="text-blue-700">
+                          {(u.responsible_workshop_ids ?? []).length > 0
+                            ? `Цеха: ${(u.responsible_workshop_ids ?? []).map((wid) => workshopNameById[wid] || '...').join(', ')}`
+                            : 'Цеха не выбраны'}
+                        </span>
+                      )}
                       {!isActive && (
                         <span className="px-1.5 py-0.5 rounded font-medium bg-red-100 text-red-700">
                           Деактивирован
@@ -292,6 +327,10 @@ export function AdminPage() {
       {editingUser && (
         <UserModal initialData={editingUser} onClose={() => setEditingUser(null)} />
       )}
+
+      {showSheetSettings && (
+        <GoogleSheetSettingsModal onClose={() => setShowSheetSettings(false)} />
+      )}
     </div>
   )
 }
@@ -303,11 +342,15 @@ interface UserModalProps {
 
 function UserModal({ initialData, onClose }: UserModalProps) {
   const isEditing = Boolean(initialData)
+  const { data: workshops = [] } = useWorkshops()
   const [firstName, setFirstName] = useState(initialData?.first_name ?? '')
   const [lastName, setLastName] = useState(initialData?.last_name ?? '')
   const [email, setEmail] = useState(initialData?.email ?? '')
   const [password, setPassword] = useState('')
   const [role, setRole] = useState(initialData?.role ?? 'user')
+  const [selectedWorkshopIds, setSelectedWorkshopIds] = useState<string[]>(
+    initialData?.responsible_workshop_ids ?? []
+  )
   const [error, setError] = useState('')
 
   const initialSnapshotRef = useRef(
@@ -317,18 +360,31 @@ function UserModal({ initialData, onClose }: UserModalProps) {
       email: initialData?.email ?? '',
       password: '',
       role: initialData?.role ?? 'user',
+      selectedWorkshopIds: initialData?.responsible_workshop_ids ?? [],
     })
   )
   const isDirty =
-    JSON.stringify({ firstName, lastName, email, password, role }) !== initialSnapshotRef.current
+    JSON.stringify({ firstName, lastName, email, password, role, selectedWorkshopIds }) !==
+    initialSnapshotRef.current
   const requestClose = useUnsavedClose(isDirty, onClose)
 
   const createUserMutation = useCreateUser()
   const updateUserMutation = useUpdateUser()
 
+  const toggleWorkshopSelection = (workshopId: string) => {
+    setSelectedWorkshopIds((prev) =>
+      prev.includes(workshopId) ? prev.filter((id) => id !== workshopId) : [...prev, workshopId]
+    )
+  }
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
     setError('')
+
+    if (role === 'responsible' && selectedWorkshopIds.length === 0) {
+      setError('Выберите хотя бы один цех для роли «Ответственный»')
+      return
+    }
 
     if (isEditing && initialData) {
       updateUserMutation.mutate(
@@ -338,6 +394,7 @@ function UserModal({ initialData, onClose }: UserModalProps) {
           lastName: lastName || null,
           email: email || null,
           role,
+          responsibleWorkshopIds: role === 'responsible' ? selectedWorkshopIds : [],
         },
         {
           onSuccess: () => onClose(),
@@ -352,6 +409,7 @@ function UserModal({ initialData, onClose }: UserModalProps) {
           firstName: firstName || null,
           lastName: lastName || null,
           role,
+          responsibleWorkshopIds: role === 'responsible' ? selectedWorkshopIds : [],
         },
         {
           onSuccess: () => onClose(),
@@ -439,9 +497,58 @@ function UserModal({ initialData, onClose }: UserModalProps) {
               className="w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-base bg-white"
             >
               <option value="user">Пользователь (user)</option>
+              <option value="responsible">Ответственный за цех(а) (responsible)</option>
               <option value="admin">Администратор (admin)</option>
             </select>
           </div>
+
+          {role === 'responsible' && (
+            <div className="p-3 bg-blue-50/60 border border-blue-200 rounded-lg space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-medium text-blue-900">
+                  Ответственный за цеха ({selectedWorkshopIds.length})
+                </span>
+                {workshops.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSelectedWorkshopIds(
+                        selectedWorkshopIds.length === workshops.length
+                          ? []
+                          : workshops.map((w) => w.id)
+                      )
+                    }
+                    className="text-xs text-blue-600 hover:underline"
+                  >
+                    {selectedWorkshopIds.length === workshops.length ? 'Снять все' : 'Выбрать все'}
+                  </button>
+                )}
+              </div>
+              {workshops.length === 0 ? (
+                <p className="text-xs text-gray-500">Нет доступных цехов</p>
+              ) : (
+                <div className="max-h-44 overflow-y-auto space-y-1.5 pr-1">
+                  {workshops.map((w) => (
+                    <label
+                      key={w.id}
+                      className="flex items-center gap-2.5 p-1.5 rounded hover:bg-blue-100/50 cursor-pointer text-sm text-gray-800"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={selectedWorkshopIds.includes(w.id)}
+                        onChange={() => toggleWorkshopSelection(w.id)}
+                        className="w-4 h-4 accent-blue-600"
+                      />
+                      <span className="truncate">{w.name}</span>
+                    </label>
+                  ))}
+                </div>
+              )}
+              <p className="text-xs text-blue-700">
+                В выбранных цехах может создавать, редактировать и удалять карточки; в остальных цехах — только просмотр и копирование к себе.
+              </p>
+            </div>
+          )}
 
           <div className="flex gap-3 pt-2">
             <button

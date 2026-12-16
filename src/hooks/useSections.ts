@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
+import { softDeleteEntity, trashKeys } from './useTrash'
 import type { Section } from '@/types'
 
 export const sectionKeys = {
@@ -17,8 +18,13 @@ export function useAllSections() {
       const { data, error } = await supabase
         .from('sections')
         .select('*')
+        .is('deleted_at', null)
         .order('name')
-      if (error) return [] as Section[]
+      if (error) {
+        const fallback = await supabase.from('sections').select('*').order('name')
+        if (fallback.error) return [] as Section[]
+        return ((fallback.data ?? []) as Section[]).filter((s) => !s.deleted_at)
+      }
       return data as Section[]
     },
   })
@@ -33,6 +39,7 @@ export function useSections(workshopId: string | undefined) {
         .from('sections')
         .select('*, created_by_user, updated_by_user')
         .eq('workshop_id', workshopId)
+        .is('deleted_at', null)
         .order('name')
       if (error) {
         const fallback = await supabase
@@ -41,7 +48,7 @@ export function useSections(workshopId: string | undefined) {
           .eq('workshop_id', workshopId)
           .order('name')
         if (fallback.error) return [] as Section[]
-        return fallback.data as Section[]
+        return ((fallback.data ?? []) as Section[]).filter((s) => !s.deleted_at)
       }
       return data as Section[]
     },
@@ -58,6 +65,7 @@ export function useSection(id: string | undefined) {
         .from('sections')
         .select('*, created_by_user, updated_by_user')
         .eq('id', id)
+        .is('deleted_at', null)
         .single()
       if (error) {
         const fallback = await supabase
@@ -66,7 +74,8 @@ export function useSection(id: string | undefined) {
           .eq('id', id)
           .single()
         if (fallback.error) throw fallback.error
-        return fallback.data as Section
+        const row = fallback.data as Section
+        return row.deleted_at ? null : row
       }
       return data as Section
     },
@@ -126,14 +135,11 @@ export function useDeleteSection() {
 
   return useMutation({
     mutationFn: async ({ id }: { id: string; workshopId: string }) => {
-      const { error } = await supabase
-        .from('sections')
-        .delete()
-        .eq('id', id)
-      if (error) throw error
+      await softDeleteEntity('section', id)
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: sectionKeys.all })
+      queryClient.invalidateQueries({ queryKey: trashKeys.all })
     },
   })
 }

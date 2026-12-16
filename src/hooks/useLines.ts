@@ -4,6 +4,7 @@ import type { Line } from '@/types'
 import { partKeys } from './useParts'
 import { faultKeys } from './useFaults'
 import { sectionKeys } from './useSections'
+import { softDeleteEntity, trashKeys } from './useTrash'
 
 export const lineKeys = {
   all: ['lines'] as const,
@@ -21,8 +22,13 @@ export function useAllLines() {
       const { data, error } = await supabase
         .from('lines')
         .select('*')
+        .is('deleted_at', null)
         .order('name')
-      if (error) throw error
+      if (error) {
+        const fallback = await supabase.from('lines').select('*').order('name')
+        if (fallback.error) throw fallback.error
+        return ((fallback.data ?? []) as Line[]).filter((l) => !l.deleted_at)
+      }
       return data as Line[]
     },
   })
@@ -37,6 +43,7 @@ export function useLines(workshopId: string | undefined) {
         .from('lines')
         .select('*, created_by_user, updated_by_user')
         .eq('workshop_id', workshopId)
+        .is('deleted_at', null)
         .order('name')
       if (error) {
         const fallback = await supabase
@@ -45,7 +52,7 @@ export function useLines(workshopId: string | undefined) {
           .eq('workshop_id', workshopId)
           .order('name')
         if (fallback.error) throw fallback.error
-        return fallback.data as Line[]
+        return ((fallback.data ?? []) as Line[]).filter((l) => !l.deleted_at)
       }
       return data as Line[]
     },
@@ -62,6 +69,7 @@ export function useSectionLines(sectionId: string | undefined) {
         .from('lines')
         .select('*, created_by_user, updated_by_user')
         .eq('section_id', sectionId)
+        .is('deleted_at', null)
         .order('name')
       if (error) {
         const fallback = await supabase
@@ -70,7 +78,7 @@ export function useSectionLines(sectionId: string | undefined) {
           .eq('section_id', sectionId)
           .order('name')
         if (fallback.error) return [] as Line[]
-        return fallback.data as Line[]
+        return ((fallback.data ?? []) as Line[]).filter((l) => !l.deleted_at)
       }
       return data as Line[]
     },
@@ -87,6 +95,7 @@ export function useLine(id: string | undefined) {
         .from('lines')
         .select('*, created_by_user, updated_by_user')
         .eq('id', id)
+        .is('deleted_at', null)
         .single()
       if (error) {
         const fallback = await supabase
@@ -95,7 +104,8 @@ export function useLine(id: string | undefined) {
           .eq('id', id)
           .single()
         if (fallback.error) throw fallback.error
-        return fallback.data as Line
+        const row = fallback.data as Line
+        return row.deleted_at ? null : row
       }
       return data as Line
     },
@@ -208,14 +218,11 @@ export function useDeleteLine() {
 
   return useMutation({
     mutationFn: async ({ id }: { id: string; workshopId: string }) => {
-      const { error } = await supabase
-        .from('lines')
-        .delete()
-        .eq('id', id)
-      if (error) throw error
+      await softDeleteEntity('line', id)
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: lineKeys.all })
+      queryClient.invalidateQueries({ queryKey: trashKeys.all })
     },
   })
 }
@@ -349,10 +356,15 @@ export function useCopyLine() {
           .from('parts')
           .select('*')
           .eq('line_id', sourceLine.id)
-        if (fetchErr) throw fetchErr
+          .is('deleted_at', null)
+        const partsRows = fetchErr
+          ? ((await supabase.from('parts').select('*').eq('line_id', sourceLine.id)).data ?? []).filter(
+              (p) => !p.deleted_at
+            )
+          : existingParts
 
-        if (existingParts && existingParts.length > 0) {
-          const clonedParts = existingParts.map((p) => ({
+        if (partsRows && partsRows.length > 0) {
+          const clonedParts = partsRows.map((p) => ({
             name: p.name,
             model: p.model,
             description: p.description,
@@ -373,6 +385,8 @@ export function useCopyLine() {
             battery_count: p.battery_count,
             battery_replacements: p.battery_replacements,
             battery_measurements: p.battery_measurements,
+            has_image: p.has_image ?? false,
+            images: p.images ?? null,
             workshop_id: targetWorkshopId,
             line_id: newLine.id,
             created_by: userId,

@@ -65,6 +65,7 @@ export function Layout() {
     let { data: parts, error } = await supabase
       .from('parts')
       .select('*, workshops(name), lines(name, section_id, sections(name))')
+      .is('deleted_at', null)
       .or(`name.ilike.%${trimmed}%,model.ilike.%${trimmed}%,description.ilike.%${trimmed}%`)
       .order('name')
       .limit(20)
@@ -75,7 +76,7 @@ export function Layout() {
         .or(`name.ilike.%${trimmed}%,model.ilike.%${trimmed}%,description.ilike.%${trimmed}%`)
         .order('name')
         .limit(20)
-      parts = fallback.data
+      parts = (fallback.data ?? []).filter((p) => !p.deleted_at)
     }
     const results = (parts ?? []).map((p) => {
       const lineObj = p.lines as { name?: string; sections?: { name?: string } | null } | null

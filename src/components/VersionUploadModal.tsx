@@ -1,6 +1,8 @@
 import { useState, useRef } from 'react'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/hooks/useAuth'
+import { uploadToStorage } from '@/lib/storage'
+import { UploadProgressBar } from './UploadProgressBar'
 import { X, Upload, Package } from 'lucide-react'
 
 interface VersionUploadModalProps {
@@ -53,25 +55,24 @@ export function VersionUploadModal({ onClose, onSaved }: VersionUploadModalProps
       // Игнорируем ошибки удаления старой версии
     }
 
-    const ext = file.name.split('.').pop()
-    const path = `versions/${version.trim()}_${Date.now()}.${ext}`
+    let fileUrl: string | null = null
+    try {
+      fileUrl = await uploadToStorage(file, 'versions', 'app-uploads', (pct) => setProgress(pct))
+    } catch (err) {
+      setError(`Ошибка загрузки: ${err instanceof Error ? err.message : 'неизвестная ошибка'}`)
+      setLoading(false)
+      setUploading(false)
+      return
+    }
 
-    const { error: uploadError } = await supabase.storage
-      .from('app-uploads')
-      .upload(path, file, {
-        upsert: false,
-      })
-
-    if (uploadError) {
-      setError(`Ошибка загрузки: ${uploadError.message}`)
+    if (!fileUrl) {
+      setError('Не удалось получить ссылку на загруженный файл')
       setLoading(false)
       setUploading(false)
       return
     }
 
     setProgress(100)
-    const { data: urlData } = supabase.storage.from('app-uploads').getPublicUrl(path)
-    const fileUrl = urlData.publicUrl
 
     const { error: dbError } = await supabase.from('app_versions').insert({
       version: version.trim(),
@@ -154,13 +155,15 @@ export function VersionUploadModal({ onClose, onSaved }: VersionUploadModalProps
             </button>
           </div>
 
-          {uploading && (
-            <div className="w-full bg-gray-200 rounded-full h-2">
-              <div
-                className="bg-blue-600 h-2 rounded-full transition-all duration-300"
-                style={{ width: `${progress}%` }}
-              />
-            </div>
+          {uploading && file && (
+            <UploadProgressBar
+              progress={{
+                fileName: file.name,
+                currentIndex: 1,
+                totalFiles: 1,
+                percent: progress,
+              }}
+            />
           )}
 
           <div className="flex gap-3 pt-2">

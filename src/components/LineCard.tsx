@@ -1,21 +1,62 @@
-import { useState } from 'react'
+import { useState, useMemo } from 'react'
+import { Link } from 'react-router-dom'
 import { ImageViewer } from './ImageViewer'
 import { CachedImg } from './CachedImg'
 import { AuditBlock } from './AuditBlock'
 import { useBackButtonHandler } from '@/hooks/useBackButton'
-import { resolvePhotoUrls, resolveFileUrls, resolvePanelPhotoUrls } from '@/lib/utils'
-import { FileText, ChevronDown, ChevronUp } from 'lucide-react'
-import type { Line } from '@/types'
+import { resolvePhotoUrls, resolveFileUrls, resolvePanelPhotoUrls, formatDate } from '@/lib/utils'
+import { FileText, ChevronDown, ChevronUp, HardDrive, Copy, Check, ExternalLink } from 'lucide-react'
+import type { Line, Part } from '@/types'
 
 interface LineCardProps {
   line: Line
+  parts?: Part[]
 }
 
-export function LineCard({ line }: LineCardProps) {
+export function LineCard({ line, parts = [] }: LineCardProps) {
   const [viewImage, setViewImage] = useState<string | null>(null)
   const [showAllPanelPhotos, setShowAllPanelPhotos] = useState(false)
+  const [showImagesList, setShowImagesList] = useState(false)
+  const [copiedKey, setCopiedKey] = useState<string | null>(null)
 
   useBackButtonHandler(Boolean(viewImage), () => setViewImage(null))
+
+  const lineImages = useMemo(() => {
+    const items: Array<{
+      key: string
+      partId: string
+      partName: string
+      partModel: string | null
+      imageName?: string | null
+      path: string
+      createdAt: string | null
+    }> = []
+    parts.forEach((p) => {
+      const list = (p.images ?? []).filter((img) => img.path && img.path.trim() !== '')
+      list.forEach((img, idx) => {
+        items.push({
+          key: `${p.id}-${img.id || idx}`,
+          partId: p.id,
+          partName: p.name,
+          partModel: p.model,
+          imageName: img.name,
+          path: img.path,
+          createdAt: img.created_at,
+        })
+      })
+    })
+    return items
+  }, [parts])
+
+  const handleCopyPath = async (key: string, path: string) => {
+    try {
+      await navigator.clipboard.writeText(path)
+      setCopiedKey(key)
+      setTimeout(() => setCopiedKey((prev) => (prev === key ? null : prev)), 2000)
+    } catch {
+      // clipboard unavailable
+    }
+  }
 
   const photos = resolvePhotoUrls(line)
   const files = resolveFileUrls(line)
@@ -153,6 +194,93 @@ export function LineCard({ line }: LineCardProps) {
                 </div>
               ))}
             </div>
+          </div>
+        )}
+
+        {/* Образ(ы) запчастей этой линии */}
+        {lineImages.length > 0 && (
+          <div className="mt-4 pt-4 border-t border-gray-100">
+            <button
+              type="button"
+              onClick={() => setShowImagesList((prev) => !prev)}
+              className="flex items-center justify-between w-full text-left py-1 text-sm font-medium text-indigo-700 hover:text-indigo-900"
+            >
+              <span className="flex items-center gap-2">
+                <HardDrive className="w-4 h-4 text-indigo-600" />
+                <span>Образ(ы) ({lineImages.length})</span>
+              </span>
+              {showImagesList ? (
+                <ChevronUp className="w-4 h-4 shrink-0" />
+              ) : (
+                <ChevronDown className="w-4 h-4 shrink-0" />
+              )}
+            </button>
+            {showImagesList && (
+              <div className="mt-2.5 space-y-2">
+                {lineImages.map((item) => {
+                  const isHttp = /^https?:\/\//i.test(item.path.trim())
+                  return (
+                    <div
+                      key={item.key}
+                      className="p-3 bg-indigo-50/50 border border-indigo-200 rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                    >
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2 text-xs">
+                          <Link
+                            to={`/part/${item.partId}`}
+                            className="font-semibold text-blue-700 hover:underline"
+                          >
+                            {item.partName}
+                            {item.partModel ? ` (${item.partModel})` : ''}
+                          </Link>
+                          {item.imageName && (
+                            <span className="px-1.5 py-0.5 bg-indigo-100 text-indigo-800 rounded">
+                              {item.imageName}
+                            </span>
+                          )}
+                          {item.createdAt && (
+                            <span className="text-gray-500">от {formatDate(item.createdAt)}</span>
+                          )}
+                        </div>
+                        <div className="text-xs font-mono text-gray-800 break-all bg-white px-2 py-1 rounded border border-indigo-100">
+                          {item.path}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-center">
+                        <button
+                          type="button"
+                          onClick={() => handleCopyPath(item.key, item.path)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 border border-gray-300 bg-white rounded-md hover:bg-gray-100 text-xs font-medium text-gray-700"
+                        >
+                          {copiedKey === item.key ? (
+                            <>
+                              <Check className="w-3.5 h-3.5 text-green-600" />
+                              <span className="text-green-700">Скопировано</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="w-3.5 h-3.5" />
+                              <span>Копировать</span>
+                            </>
+                          )}
+                        </button>
+                        {isHttp && (
+                          <a
+                            href={item.path}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="p-1.5 border border-gray-300 bg-white rounded-md hover:bg-gray-100 text-blue-600"
+                            title="Открыть"
+                          >
+                            <ExternalLink className="w-3.5 h-3.5" />
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
           </div>
         )}
 

@@ -13,6 +13,8 @@ export interface Workshop {
   updated_at?: string | null
   created_by?: string | null
   updated_by?: string | null
+  deleted_at?: string | null
+  deleted_by?: string | null
   created_by_user?: UserAuditInfo | null
   updated_by_user?: UserAuditInfo | null
 }
@@ -25,6 +27,8 @@ export interface Section {
   updated_by?: string | null
   created_at: string
   updated_at?: string | null
+  deleted_at?: string | null
+  deleted_by?: string | null
   created_by_user?: UserAuditInfo | null
   updated_by_user?: UserAuditInfo | null
 }
@@ -50,8 +54,17 @@ export interface Line {
   updated_by: string | null
   created_at: string
   updated_at: string
+  deleted_at?: string | null
+  deleted_by?: string | null
   created_by_user?: UserAuditInfo | null
   updated_by_user?: UserAuditInfo | null
+}
+
+export interface PartImageItem {
+  id: string
+  name?: string | null
+  path: string
+  created_at: string | null
 }
 
 export interface BatteryReplacement {
@@ -97,12 +110,16 @@ export interface Part {
   battery_count: number | null
   battery_replacements: BatteryReplacement[] | null
   battery_measurements: BatteryMeasurement[] | null
+  has_image?: boolean
+  images?: PartImageItem[] | null
   workshop_id: string
   line_id: string
   created_by: string | null
   updated_by: string | null
   created_at: string
   updated_at: string
+  deleted_at?: string | null
+  deleted_by?: string | null
   created_by_user?: UserAuditInfo | null
   updated_by_user?: UserAuditInfo | null
 }
@@ -120,9 +137,11 @@ export interface Fault {
   updated_by: string | null
   created_at: string
   updated_at: string
+  deleted_at?: string | null
+  deleted_by?: string | null
 }
 
-export type UserRole = 'admin' | 'user'
+export type UserRole = 'admin' | 'responsible' | 'user'
 
 export interface User {
   id: string
@@ -131,6 +150,27 @@ export interface User {
   first_name?: string | null
   last_name?: string | null
   is_active?: boolean
+  responsible_workshop_ids?: string[]
+}
+
+export type TrashEntityType = 'workshop' | 'section' | 'line' | 'part' | 'fault'
+
+export interface TrashItem {
+  id: string
+  entity_type: TrashEntityType
+  title: string
+  subtitle: string | null
+  location_path: string
+  deleted_at: string
+  expires_at: string
+  deleted_by_name: string | null
+}
+
+export interface GoogleSheetStockConfig {
+  sheet_url: string
+  col_code_1c: string
+  col_nomenclature: string
+  col_quantity: string
 }
 
 export interface AppVersion {

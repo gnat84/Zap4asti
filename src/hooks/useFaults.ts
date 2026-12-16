@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
+import { softDeleteEntity, trashKeys } from './useTrash'
 import type { Fault } from '@/types'
 
 export const faultKeys = {
@@ -19,8 +20,17 @@ export function useFaults(lineId: string | undefined) {
         .from('faults')
         .select('*')
         .eq('line_id', lineId)
+        .is('deleted_at', null)
         .order('fault_date', { ascending: false })
-      if (error) throw error
+      if (error) {
+        const fallback = await supabase
+          .from('faults')
+          .select('*')
+          .eq('line_id', lineId)
+          .order('fault_date', { ascending: false })
+        if (fallback.error) throw fallback.error
+        return ((fallback.data ?? []) as Fault[]).filter((f) => !f.deleted_at)
+      }
       return data as Fault[]
     },
     enabled: !!lineId,
@@ -68,14 +78,11 @@ export function useDeleteFault() {
 
   return useMutation({
     mutationFn: async ({ id }: { id: string; lineId: string }) => {
-      const { error } = await supabase
-        .from('faults')
-        .delete()
-        .eq('id', id)
-      if (error) throw error
+      await softDeleteEntity('fault', id)
     },
     onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({ queryKey: faultKeys.list(variables.lineId) })
+      queryClient.invalidateQueries({ queryKey: trashKeys.all })
     },
   })
 }

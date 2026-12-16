@@ -12,6 +12,8 @@ import { LinePage } from '@/pages/LinePage'
 import { PartDetailPage } from '@/pages/PartDetailPage'
 import { AdminPage } from '@/pages/AdminPage'
 import { BatteriesPage } from '@/pages/BatteriesPage'
+import { ImagesPage } from '@/pages/ImagesPage'
+import { TrashPage } from '@/pages/TrashPage'
 import { Package } from 'lucide-react'
 import { Capacitor } from '@capacitor/core'
 import { App as CapApp } from '@capacitor/app'
@@ -96,6 +98,8 @@ function App() {
               <Route path="line/:id" element={<LinePage />} />
               <Route path="part/:id" element={<PartDetailPage />} />
               <Route path="batteries" element={<BatteriesPage />} />
+              <Route path="images" element={<ImagesPage />} />
+              <Route path="trash" element={<TrashPage />} />
               <Route path="admin" element={<AdminPage />} />
             </Route>
           </Routes>

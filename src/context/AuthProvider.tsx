@@ -1,7 +1,15 @@
 import { useState, useEffect, useCallback, useMemo, useRef, type ReactNode } from 'react'
 import { supabase } from '@/lib/supabase'
-import type { User } from '@/types'
+import type { User, UserRole } from '@/types'
 import { AuthContext, DEACTIVATED_NOTICE_KEY } from './authContextDef'
+import {
+  normalizeUserRole,
+  isActiveAdmin,
+  canModifyWorkshopContent,
+  canDeleteWorkshopContent,
+  canManageWorkshops as checkCanManageWorkshops,
+  canDeleteWorkshops as checkCanDeleteWorkshops,
+} from '@/lib/permissions'
 
 // Максимальное время ожидания сессии при холодном старте.
 // Если за это время supabase не ответил — показываем что есть из кэша.
@@ -14,8 +22,19 @@ function clearProfileCache(userId?: string) {
     localStorage.removeItem(`profile_first_name_${userId}`)
     localStorage.removeItem(`profile_last_name_${userId}`)
     localStorage.removeItem(`profile_is_active_${userId}`)
+    localStorage.removeItem(`profile_responsible_workshops_${userId}`)
   } catch {
     // ignore storage errors
+  }
+}
+
+function parseCachedWorkshops(raw: string | null): string[] {
+  if (!raw) return []
+  try {
+    const parsed = JSON.parse(raw)
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : []
+  } catch {
+    return []
   }
 }
 
@@ -47,9 +66,12 @@ function getStoredUser(): User | null {
             if (cachedActive === 'false') {
               return null
             }
-            const cachedRole = (localStorage.getItem(`profile_role_${sessionUser.id}`) as 'admin' | 'user') || 'user'
+            const cachedRole = normalizeUserRole(localStorage.getItem(`profile_role_${sessionUser.id}`))
             const cachedFirstName = localStorage.getItem(`profile_first_name_${sessionUser.id}`) || null
             const cachedLastName = localStorage.getItem(`profile_last_name_${sessionUser.id}`) || null
+            const cachedWorkshops = parseCachedWorkshops(
+              localStorage.getItem(`profile_responsible_workshops_${sessionUser.id}`)
+            )
             return {
               id: sessionUser.id,
               email: sessionUser.email ?? '',
@@ -57,6 +79,7 @@ function getStoredUser(): User | null {
               first_name: cachedFirstName,
               last_name: cachedLastName,
               is_active: true,
+              responsible_workshop_ids: cachedWorkshops,
             }
           }
         }
@@ -70,22 +93,27 @@ function getStoredUser(): User | null {
 
 // Запрос профиля пользователя с таймаутом и кэшированием — никогда не падает
 interface CachedProfile {
-  role: 'admin' | 'user'
+  role: UserRole
   first_name?: string | null
   last_name?: string | null
   is_active: boolean
+  responsible_workshop_ids: string[]
 }
 
 async function fetchUserProfile(userId: string): Promise<CachedProfile> {
-  const cachedRole = (localStorage.getItem(`profile_role_${userId}`) as 'admin' | 'user') || 'user'
+  const cachedRole = normalizeUserRole(localStorage.getItem(`profile_role_${userId}`))
   const cachedFirstName = localStorage.getItem(`profile_first_name_${userId}`) || null
   const cachedLastName = localStorage.getItem(`profile_last_name_${userId}`) || null
   const cachedActive = localStorage.getItem(`profile_is_active_${userId}`) !== 'false'
+  const cachedWorkshops = parseCachedWorkshops(
+    localStorage.getItem(`profile_responsible_workshops_${userId}`)
+  )
   const defaultProfile: CachedProfile = {
     role: cachedRole,
     first_name: cachedFirstName,
     last_name: cachedLastName,
     is_active: cachedActive,
+    responsible_workshop_ids: cachedWorkshops,
   }
   try {
     const controller = new AbortController()
@@ -93,22 +121,34 @@ async function fetchUserProfile(userId: string): Promise<CachedProfile> {
 
     let { data, error } = await supabase
       .from('profiles')
-      .select('role, first_name, last_name, is_active')
+      .select('role, first_name, last_name, is_active, responsible_workshop_ids')
       .eq('id', userId)
       .abortSignal(controller.signal)
       .single()
 
     if (error) {
-      // Fallback if migration 023 (is_active) has not been applied yet
-      const fallback = await supabase
+      // Fallback if migration 029 (responsible_workshop_ids) is not applied yet
+      const fallback023 = await supabase
         .from('profiles')
-        .select('role, first_name, last_name')
+        .select('role, first_name, last_name, is_active')
         .eq('id', userId)
         .abortSignal(controller.signal)
         .single()
-      if (!fallback.error && fallback.data) {
-        data = { ...fallback.data, is_active: true }
+      if (!fallback023.error && fallback023.data) {
+        data = { ...fallback023.data, responsible_workshop_ids: [] }
         error = null
+      } else {
+        // Fallback if migration 023 (is_active) has not been applied yet
+        const fallback = await supabase
+          .from('profiles')
+          .select('role, first_name, last_name')
+          .eq('id', userId)
+          .abortSignal(controller.signal)
+          .single()
+        if (!fallback.error && fallback.data) {
+          data = { ...fallback.data, is_active: true, responsible_workshop_ids: [] }
+          error = null
+        }
       }
     }
 
@@ -118,11 +158,15 @@ async function fetchUserProfile(userId: string): Promise<CachedProfile> {
       return defaultProfile
     }
 
-    const role: 'admin' | 'user' = data.role === 'admin' ? 'admin' : 'user'
+    const role = normalizeUserRole(data.role)
     const isActive = data.is_active !== false
+    const workshopIds = Array.isArray(data.responsible_workshop_ids)
+      ? data.responsible_workshop_ids.filter((x: unknown): x is string => typeof x === 'string')
+      : []
     try {
       localStorage.setItem(`profile_role_${userId}`, role)
       localStorage.setItem(`profile_is_active_${userId}`, String(isActive))
+      localStorage.setItem(`profile_responsible_workshops_${userId}`, JSON.stringify(workshopIds))
       if (data.first_name != null) localStorage.setItem(`profile_first_name_${userId}`, data.first_name)
       if (data.last_name != null) localStorage.setItem(`profile_last_name_${userId}`, data.last_name)
     } catch {
@@ -133,6 +177,7 @@ async function fetchUserProfile(userId: string): Promise<CachedProfile> {
       first_name: data.first_name ?? null,
       last_name: data.last_name ?? null,
       is_active: isActive,
+      responsible_workshop_ids: workshopIds,
     }
   } catch {
     return defaultProfile
@@ -148,6 +193,7 @@ async function buildUser(sessionUser: { id: string; email?: string }): Promise<U
     first_name: profile.first_name,
     last_name: profile.last_name,
     is_active: profile.is_active,
+    responsible_workshop_ids: profile.responsible_workshop_ids,
   }
 }
 
@@ -350,13 +396,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     clearAuthTokens()
   }, [])
 
-  const value = useMemo(() => ({
-    user,
-    loading,
-    isAdmin: user?.role === 'admin' && user?.is_active !== false,
-    signIn,
-    signOut,
-  }), [user, loading, signIn, signOut])
+  const value = useMemo(() => {
+    const isAdmin = isActiveAdmin(user)
+    const isResponsible = Boolean(user && user.role === 'responsible' && user.is_active !== false)
+    const responsibleWorkshopIds = user?.responsible_workshop_ids ?? []
+    return {
+      user,
+      loading,
+      isAdmin,
+      isResponsible,
+      responsibleWorkshopIds,
+      canManageWorkshops: checkCanManageWorkshops(user),
+      canDeleteWorkshops: checkCanDeleteWorkshops(user),
+      canModifyInWorkshop: (workshopId?: string | null) =>
+        canModifyWorkshopContent(user, workshopId),
+      canDeleteInWorkshop: (workshopId?: string | null) =>
+        canDeleteWorkshopContent(user, workshopId),
+      signIn,
+      signOut,
+    }
+  }, [user, loading, signIn, signOut])
 
   return (
     <AuthContext.Provider value={value}>

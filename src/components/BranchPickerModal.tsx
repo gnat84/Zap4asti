@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect, useRef } from 'react'
+import { useAuth } from '@/hooks/useAuth'
 import { useWorkshops } from '@/hooks/useWorkshops'
 import { useAllSections } from '@/hooks/useSections'
 import { useAllLines, useMoveLine, useCopyLine } from '@/hooks/useLines'
@@ -31,7 +32,15 @@ export function BranchPickerModal(props: BranchPickerProps) {
   const { mode, onClose } = props
   useBackButtonHandler(true, onClose)
 
-  const { data: workshops = [] } = useWorkshops()
+  const { isResponsible, responsibleWorkshopIds } = useAuth()
+  const { data: allWorkshops = [] } = useWorkshops()
+  const workshops = useMemo(
+    () =>
+      isResponsible
+        ? allWorkshops.filter((w) => responsibleWorkshopIds.includes(w.id))
+        : allWorkshops,
+    [allWorkshops, isResponsible, responsibleWorkshopIds]
+  )
   const { data: allSections = [] } = useAllSections()
   const { data: allLines = [] } = useAllLines()
 
@@ -53,6 +62,20 @@ export function BranchPickerModal(props: BranchPickerProps) {
   const [copyPartsFlag, setCopyPartsFlag] = useState(true)
   const [error, setError] = useState('')
   const syncedInitialSectionRef = useRef(false)
+
+  // Ensure responsible users copy/move into one of their assigned workshops
+  useEffect(() => {
+    if (workshops.length === 0) return
+    if (!workshops.some((w) => w.id === workshopId)) {
+      const nextWorkshopId = workshops[0].id
+      setWorkshopId(nextWorkshopId)
+      setSectionId('')
+      if (mode === 'copy-part') {
+        const firstLine = allLines.find((l) => l.workshop_id === nextWorkshopId)
+        setLineId(firstLine?.id ?? '')
+      }
+    }
+  }, [workshops, workshopId, mode, allLines])
 
   // Keep initial sectionId synced once allLines loads for copy-part
   useEffect(() => {
@@ -215,18 +238,24 @@ export function BranchPickerModal(props: BranchPickerProps) {
 
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">Цех</label>
-            <select
-              value={workshopId}
-              onChange={(e) => handleWorkshopChange(e.target.value)}
-              className="w-full px-3 py-2.5 border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 text-base"
-              required
-            >
-              {workshops.map((w) => (
-                <option key={w.id} value={w.id}>
-                  {w.name}
-                </option>
-              ))}
-            </select>
+            {workshops.length === 0 ? (
+              <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-800">
+                Нет доступных цехов для выбора (проверьте назначение цехов у администратора).
+              </div>
+            ) : (
+              <select
+                value={workshopId}
+                onChange={(e) => handleWorkshopChange(e.target.value)}
+                className="w-full px-3 py-2.5 border border-gray-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 text-base"
+                required
+              >
+                {workshops.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.name}
+                  </option>
+                ))}
+              </select>
+            )}
           </div>
 
           <div>

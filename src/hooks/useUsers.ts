@@ -10,6 +10,7 @@ export interface ProfileUser {
   last_name?: string | null
   is_active?: boolean
   deactivated_at?: string | null
+  responsible_workshop_ids?: string[] | null
   created_at: string
 }
 
@@ -41,14 +42,16 @@ export function useCreateUser() {
       firstName,
       lastName,
       role,
+      responsibleWorkshopIds,
     }: {
       email: string
       password: string
       firstName?: string | null
       lastName?: string | null
       role?: string
+      responsibleWorkshopIds?: string[]
     }) => {
-      return createUser(email, password, { firstName, lastName, role })
+      return createUser(email, password, { firstName, lastName, role, responsibleWorkshopIds })
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: userKeys.all })
@@ -69,6 +72,7 @@ export function useUpdateUser() {
       lastName?: string | null
       email?: string | null
       role?: string | null
+      responsibleWorkshopIds?: string[]
     }) => {
       return updateUser(userId, data)
     },

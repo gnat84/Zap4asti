@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
+import { softDeleteEntity, trashKeys } from './useTrash'
 import type { Workshop } from '@/types'
 
 export const workshopKeys = {
@@ -13,15 +14,16 @@ export function useWorkshops() {
       const { data, error } = await supabase
         .from('workshops')
         .select('*, created_by_user, updated_by_user')
+        .is('deleted_at', null)
         .order('name')
       if (error) {
-        // Fallback to basic select if computed columns are not available yet
+        // Fallback if computed columns or migration 029 (deleted_at) are not applied yet
         const fallback = await supabase
           .from('workshops')
           .select('*')
           .order('name')
         if (fallback.error) throw fallback.error
-        return fallback.data as Workshop[]
+        return ((fallback.data ?? []) as Workshop[]).filter((w) => !w.deleted_at)
       }
       return data as Workshop[]
     },
@@ -37,6 +39,7 @@ export function useWorkshop(id: string | undefined) {
         .from('workshops')
         .select('*, created_by_user, updated_by_user')
         .eq('id', id)
+        .is('deleted_at', null)
         .single()
       if (error) {
         const fallback = await supabase
@@ -45,7 +48,8 @@ export function useWorkshop(id: string | undefined) {
           .eq('id', id)
           .single()
         if (fallback.error) throw fallback.error
-        return fallback.data as Workshop
+        const row = fallback.data as Workshop
+        return row.deleted_at ? null : row
       }
       return data as Workshop
     },
@@ -106,14 +110,11 @@ export function useDeleteWorkshop() {
 
   return useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase
-        .from('workshops')
-        .delete()
-        .eq('id', id)
-      if (error) throw error
+      await softDeleteEntity('workshop', id)
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: workshopKeys.all })
+      queryClient.invalidateQueries({ queryKey: trashKeys.all })
     },
   })
 }

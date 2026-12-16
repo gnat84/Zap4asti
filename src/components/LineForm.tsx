@@ -2,9 +2,10 @@ import { useState, useRef } from 'react'
 import { useAuth } from '@/hooks/useAuth'
 import { useCreateLine, useUpdateLine } from '@/hooks/useLines'
 import { useUnsavedClose } from '@/hooks/useUnsavedClose'
-import { uploadToStorage } from '@/lib/storage'
+import { uploadToStorage, type UploadProgressState } from '@/lib/storage'
 import { resolveFileUrls, resolvePanelPhotoUrls, firstUrl } from '@/lib/utils'
 import { FileUploadZone } from './FileUploadZone'
+import { UploadProgressBar } from './UploadProgressBar'
 import { CredentialsEditor, type Credential } from './CredentialsEditor'
 import { X, Upload, Camera } from 'lucide-react'
 import type { Line } from '@/types'
@@ -30,6 +31,8 @@ export function LineForm({ workshopId, sectionId, onClose, initialData }: LineFo
   const [credentialsEnabled, setCredentialsEnabled] = useState(initialData?.credentials_enabled ?? false)
   const [credentials, setCredentials] = useState<Credential[]>(initialData?.credentials ?? [])
   const [uploadCount, setUploadCount] = useState(0)
+  const [linePhotoProgress, setLinePhotoProgress] = useState<UploadProgressState | null>(null)
+  const [mfgPhotoProgress, setMfgPhotoProgress] = useState<UploadProgressState | null>(null)
   const uploading = uploadCount > 0
 
   const initialSnapshotRef = useRef(
@@ -70,12 +73,16 @@ export function LineForm({ workshopId, sectionId, onClose, initialData }: LineFo
     const file = e.target.files?.[0]
     if (!file) return
     setUploadCount(prev => prev + 1)
+    setLinePhotoProgress({ fileName: file.name, currentIndex: 1, totalFiles: 1, percent: 0 })
     try {
-      const url = await uploadToStorage(file, 'lines')
+      const url = await uploadToStorage(file, 'lines', 'parts-files', (percent) => {
+        setLinePhotoProgress({ fileName: file.name, currentIndex: 1, totalFiles: 1, percent })
+      })
       if (url) setPhotoUrl(url)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Ошибка загрузки')
     } finally {
+      setLinePhotoProgress(null)
       setUploadCount(prev => prev - 1)
     }
   }
@@ -84,12 +91,16 @@ export function LineForm({ workshopId, sectionId, onClose, initialData }: LineFo
     const file = e.target.files?.[0]
     if (!file) return
     setUploadCount(prev => prev + 1)
+    setMfgPhotoProgress({ fileName: file.name, currentIndex: 1, totalFiles: 1, percent: 0 })
     try {
-      const url = await uploadToStorage(file, 'lines')
+      const url = await uploadToStorage(file, 'lines', 'parts-files', (percent) => {
+        setMfgPhotoProgress({ fileName: file.name, currentIndex: 1, totalFiles: 1, percent })
+      })
       if (url) setManufacturerPhotoUrl(url)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Ошибка загрузки')
     } finally {
+      setMfgPhotoProgress(null)
       setUploadCount(prev => prev - 1)
     }
   }
@@ -193,6 +204,7 @@ export function LineForm({ workshopId, sectionId, onClose, initialData }: LineFo
                 <Camera className="w-4 h-4" /> Камера
               </button>
             </div>
+            <UploadProgressBar progress={linePhotoProgress} className="mt-2" />
             {photoUrl && (
               <img src={photoUrl} alt="Фото линии" loading="lazy" className="mt-2 h-20 rounded" />
             )}
@@ -220,6 +232,7 @@ export function LineForm({ workshopId, sectionId, onClose, initialData }: LineFo
                 <Camera className="w-4 h-4" /> Камера
               </button>
             </div>
+            <UploadProgressBar progress={mfgPhotoProgress} className="mt-2" />
             {manufacturerPhotoUrl && (
               <img src={manufacturerPhotoUrl} alt="Шильда" loading="lazy" className="mt-2 h-20 rounded" />
             )}

@@ -23,7 +23,7 @@ export function LinePage() {
   const [showPartForm, setShowPartForm] = useState(false)
   const [showFaultForm, setShowFaultForm] = useState(false)
   const [branchModal, setBranchModal] = useState<'move-line' | 'copy-line' | null>(null)
-  const { isAdmin } = useAuth()
+  const { canModifyInWorkshop, canDeleteInWorkshop } = useAuth()
 
   useBackButtonHandler(showLineForm, () => setShowLineForm(false))
   useBackButtonHandler(showPartForm, () => setShowPartForm(false))
@@ -35,6 +35,9 @@ export function LinePage() {
   const { data: parts = [] } = useParts(id)
   const deleteLine = useDeleteLine()
 
+  const canModify = canModifyInWorkshop(line?.workshop_id)
+  const canDelete = canDeleteInWorkshop(line?.workshop_id)
+
   const handleDelete = () => {
     if (!line) return
     if (parts.length > 0) {
@@ -43,7 +46,8 @@ export function LinePage() {
     }
     if (!confirm(`Удалить линию «${line.name}»? Все запчасти будут удалены.`)) return
     deleteLine.mutate({ id: line.id, workshopId: line.workshop_id }, {
-      onSuccess: () => navigate(`/workshop/${line.workshop_id}`),
+      onSuccess: () =>
+        navigate(line.section_id ? `/section/${line.section_id}` : `/workshop/${line.workshop_id}`),
     })
   }
 
@@ -82,14 +86,16 @@ export function LinePage() {
         <div className="flex flex-wrap gap-2 shrink-0">
           {line && (
             <>
-              <button
-                onClick={() => setBranchModal('move-line')}
-                className="flex items-center gap-1.5 px-3 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 text-sm"
-                title="Переместить линию"
-              >
-                <FolderInput className="w-4 h-4" />
-                <span className="hidden sm:inline">Переместить</span>
-              </button>
+              {canModify && (
+                <button
+                  onClick={() => setBranchModal('move-line')}
+                  className="flex items-center gap-1.5 px-3 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 text-sm"
+                  title="Переместить линию"
+                >
+                  <FolderInput className="w-4 h-4" />
+                  <span className="hidden sm:inline">Переместить</span>
+                </button>
+              )}
               <button
                 onClick={() => setBranchModal('copy-line')}
                 className="flex items-center gap-1.5 px-3 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 text-sm"
@@ -98,14 +104,16 @@ export function LinePage() {
                 <Copy className="w-4 h-4" />
                 <span className="hidden sm:inline">Копировать</span>
               </button>
-              <button
-                onClick={() => setShowLineForm(true)}
-                className="flex items-center gap-1.5 px-3 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 text-sm"
-              >
-                <Pencil className="w-4 h-4" />
-                <span className="hidden sm:inline">Редактировать</span>
-              </button>
-              {isAdmin && (
+              {canModify && (
+                <button
+                  onClick={() => setShowLineForm(true)}
+                  className="flex items-center gap-1.5 px-3 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 text-sm"
+                >
+                  <Pencil className="w-4 h-4" />
+                  <span className="hidden sm:inline">Редактировать</span>
+                </button>
+              )}
+              {canDelete && (
                 <button
                   onClick={handleDelete}
                   className={`flex items-center gap-1.5 px-3 py-2 border border-red-200 text-red-600 rounded-lg hover:bg-red-50 text-sm ${parts.length > 0 ? 'opacity-50 cursor-not-allowed' : ''}`}
@@ -116,23 +124,27 @@ export function LinePage() {
               )}
             </>
           )}
-          <button
-            onClick={() => setShowPartForm(true)}
-            className="flex items-center gap-1.5 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm font-medium"
-          >
-            <Plus className="w-4 h-4" />
-            Запчасть
-          </button>
-          <button
-            onClick={() => setShowFaultForm(true)}
-            className="flex items-center gap-1.5 px-4 py-2 bg-amber-500 text-white rounded-lg hover:bg-amber-600 text-sm font-medium"
-          >
-            <AlertTriangle className="w-4 h-4" />
-            <span className="hidden sm:inline">Неисправность</span>
-          </button>
+          {canModify && (
+            <>
+              <button
+                onClick={() => setShowPartForm(true)}
+                className="flex items-center gap-1.5 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm font-medium"
+              >
+                <Plus className="w-4 h-4" />
+                Запчасть
+              </button>
+              <button
+                onClick={() => setShowFaultForm(true)}
+                className="flex items-center gap-1.5 px-4 py-2 bg-amber-500 text-white rounded-lg hover:bg-amber-600 text-sm font-medium"
+              >
+                <AlertTriangle className="w-4 h-4" />
+                <span className="hidden sm:inline">Неисправность</span>
+              </button>
+            </>
+          )}
         </div>
       </div>
-      {line && <LineCard line={line} />}
+      {line && <LineCard line={line} parts={parts} />}
       <PartTable parts={parts} />
       {line && <FaultList line={line} />}
       {showLineForm && line && (

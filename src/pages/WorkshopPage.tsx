@@ -20,7 +20,9 @@ export function WorkshopPage() {
   const [showSectionForm, setShowSectionForm] = useState(false)
   const [editingWorkshop, setEditingWorkshop] = useState(false)
   const [partsCount, setPartsCount] = useState<Record<string, number>>({})
-  const { isAdmin } = useAuth()
+  const { isAdmin, canModifyInWorkshop, canDeleteInWorkshop } = useAuth()
+  const canModify = canModifyInWorkshop(id)
+  const canDelete = canDeleteInWorkshop(id)
 
   useBackButtonHandler(showLineForm, () => setShowLineForm(false))
   useBackButtonHandler(editingWorkshop, () => setEditingWorkshop(false))
@@ -34,9 +36,14 @@ export function WorkshopPage() {
 
   useEffect(() => {
     const fetchPartsCount = async () => {
-      const { data } = await supabase
+      let { data, error } = await supabase
         .from('parts')
         .select('line_id')
+        .is('deleted_at', null)
+      if (error) {
+        const fallback = await supabase.from('parts').select('line_id')
+        data = fallback.data
+      }
       if (data) {
         const counts: Record<string, number> = {}
         data.forEach((part) => {
@@ -113,20 +120,24 @@ export function WorkshopPage() {
               </button>
             </>
           )}
-          <button
-            onClick={() => setShowSectionForm(true)}
-            className="flex items-center gap-2 px-3 md:px-4 py-2.5 border border-blue-600 text-blue-600 rounded-lg hover:bg-blue-50 text-sm font-medium shrink-0"
-          >
-            <Plus className="w-4 h-4" />
-            Участок
-          </button>
-          <button
-            onClick={() => setShowLineForm(true)}
-            className="flex items-center gap-2 px-3 md:px-4 py-2.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm font-medium shrink-0"
-          >
-            <Plus className="w-4 h-4" />
-            Линия
-          </button>
+          {canModify && (
+            <>
+              <button
+                onClick={() => setShowSectionForm(true)}
+                className="flex items-center gap-2 px-3 md:px-4 py-2.5 border border-blue-600 text-blue-600 rounded-lg hover:bg-blue-50 text-sm font-medium shrink-0"
+              >
+                <Plus className="w-4 h-4" />
+                Участок
+              </button>
+              <button
+                onClick={() => setShowLineForm(true)}
+                className="flex items-center gap-2 px-3 md:px-4 py-2.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm font-medium shrink-0"
+              >
+                <Plus className="w-4 h-4" />
+                Линия
+              </button>
+            </>
+          )}
         </div>
       </div>
 
@@ -189,7 +200,7 @@ export function WorkshopPage() {
                   </div>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
-                  {isAdmin && (
+                  {canDelete && (
                     <button
                       onClick={(e) => handleDeleteSection(e, section.id, section.name)}
                       className="p-2 text-red-400 hover:text-red-600 hover:bg-red-50 rounded-md"
@@ -244,7 +255,7 @@ export function WorkshopPage() {
                   <ArrowRight className="w-5 h-5 text-gray-400 shrink-0 ml-2" />
                 </div>
               </Link>
-              {isAdmin && (
+              {canDelete && (
                 <button
                   onClick={() => handleDeleteLine(line.id, line.name)}
                   className={`absolute top-2 right-2 p-2 rounded-lg bg-white/80 text-red-400 hover:text-red-600 hover:bg-red-50 opacity-0 group-hover:opacity-100 transition-opacity ${(partsCount[line.id] || 0) > 0 ? 'opacity-30 cursor-not-allowed' : ''}`}

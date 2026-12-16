@@ -11,7 +11,7 @@ export function DashboardPage() {
   const [showForm, setShowForm] = useState(false)
   const [linesCount, setLinesCount] = useState<Record<string, number>>({})
   const [sectionsCount, setSectionsCount] = useState<Record<string, number>>({})
-  const { isAdmin } = useAuth()
+  const { canManageWorkshops, canDeleteWorkshops } = useAuth()
   const { data: workshops = [], isLoading } = useWorkshops()
   const deleteWorkshop = useDeleteWorkshop()
 
@@ -19,10 +19,18 @@ export function DashboardPage() {
 
   useEffect(() => {
     const fetchCounts = async () => {
-      const [{ data: linesData }, { data: sectionsData }] = await Promise.all([
-        supabase.from('lines').select('workshop_id'),
-        supabase.from('sections').select('workshop_id'),
+      let [{ data: linesData, error: linesErr }, { data: sectionsData, error: secErr }] = await Promise.all([
+        supabase.from('lines').select('workshop_id').is('deleted_at', null),
+        supabase.from('sections').select('workshop_id').is('deleted_at', null),
       ])
+      if (linesErr) {
+        const fb = await supabase.from('lines').select('workshop_id')
+        linesData = fb.data
+      }
+      if (secErr) {
+        const fb = await supabase.from('sections').select('workshop_id')
+        sectionsData = fb.data
+      }
       if (linesData) {
         const counts: Record<string, number> = {}
         linesData.forEach((line) => {
@@ -54,13 +62,15 @@ export function DashboardPage() {
     <div>
       <div className="flex items-center justify-between mb-5">
         <h2 className="text-xl md:text-2xl font-bold">Цеха</h2>
-        <button
-          onClick={() => setShowForm(true)}
-          className="inline-flex items-center gap-2 px-4 py-2.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm font-medium"
-        >
-          <Plus className="w-4 h-4" />
-          Новый цех
-        </button>
+        {canManageWorkshops && (
+          <button
+            onClick={() => setShowForm(true)}
+            className="inline-flex items-center gap-2 px-4 py-2.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm font-medium"
+          >
+            <Plus className="w-4 h-4" />
+            Новый цех
+          </button>
+        )}
       </div>
       {isLoading ? (
         <div className="text-center py-16">
@@ -88,10 +98,10 @@ export function DashboardPage() {
                   </div>
                 </div>
               </Link>
-              {isAdmin && (
+              {canDeleteWorkshops && (
                 <button
                   onClick={() => handleDelete(workshop.id, workshop.name)}
-                  className={`absolute top-2 right-2 p-2 rounded-lg bg-white/80 text-red-400 hover:text-red-600 hover:bg-red-50 opacity-0 group-hover:opacity-100 transition-opacity ${(linesCount[workshop.id] || 0) > 0 ? 'opacity-30 cursor-not-allowed' : ''}`}
+                  className={`absolute top-2 right-2 p-2 rounded-lg bg-white/80 text-red-400 hover:text-red-600 hover:bg-red-50 opacity-0 group-hover:opacity-100 transition-opacity ${((linesCount[workshop.id] || 0) > 0 || (sectionsCount[workshop.id] || 0) > 0) ? 'opacity-30 cursor-not-allowed' : ''}`}
                 >
                   <Trash2 className="w-4 h-4" />
                 </button>

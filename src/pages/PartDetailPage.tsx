@@ -7,6 +7,8 @@ import { useWorkshop } from '@/hooks/useWorkshops'
 import { useSection } from '@/hooks/useSections'
 import { resolvePhotoUrls, resolveFileUrls, firstUrl, formatDate } from '@/lib/utils'
 import { useBatteryThresholds } from '@/hooks/useBatterySettings'
+import { useGoogleSheetStock } from '@/hooks/useGoogleSheetStock'
+import { lookupQuantityByInventoryNumber } from '@/lib/googleSheets'
 import {
   DEFAULT_BATTERY_THRESHOLDS,
   classifyBatteryCapacity,
@@ -21,17 +23,31 @@ import { CachedImg } from '@/components/CachedImg'
 import { PartForm } from '@/components/PartForm'
 import { AuditBlock } from '@/components/AuditBlock'
 import { BranchPickerModal } from '@/components/BranchPickerModal'
-import { FileText, ExternalLink, Package, Pencil, Trash2, X, BatteryCharging, Battery, Copy } from 'lucide-react'
+import {
+  FileText,
+  ExternalLink,
+  Package,
+  Pencil,
+  Trash2,
+  X,
+  BatteryCharging,
+  Battery,
+  Copy,
+  HardDrive,
+  Check,
+  RefreshCw,
+} from 'lucide-react'
 import { useBackButtonHandler } from '@/hooks/useBackButton'
 
 export function PartDetailPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
-  const { isAdmin } = useAuth()
+  const { canModifyInWorkshop, canDeleteInWorkshop } = useAuth()
   const deletePart = useDeletePart()
   const [viewImage, setViewImage] = useState<string | null>(null)
   const [editing, setEditing] = useState(false)
   const [copying, setCopying] = useState(false)
+  const [copiedImageKey, setCopiedImageKey] = useState<string | null>(null)
 
   useBackButtonHandler(Boolean(viewImage), () => setViewImage(null))
   useBackButtonHandler(editing, () => setEditing(false))
@@ -41,7 +57,29 @@ export function PartDetailPage() {
   const { data: workshop } = useWorkshop(line?.workshop_id)
   const { data: section } = useSection(line?.section_id ?? undefined)
   const { data: thresholds = DEFAULT_BATTERY_THRESHOLDS } = useBatteryThresholds()
+  const shouldFetchStock = Boolean(part?.in_stock && part?.inventory_number)
+  const {
+    data: stockData,
+    isConfigured: isSheetConfigured,
+    isLoading: stockLoading,
+    isFetching: stockFetching,
+    error: stockError,
+    refetch: refetchStock,
+  } = useGoogleSheetStock(shouldFetchStock)
   const updatePart = useUpdatePart()
+
+  const canModify = canModifyInWorkshop(part?.workshop_id)
+  const canDelete = canDeleteInWorkshop(part?.workshop_id)
+
+  const handleCopyImagePath = async (key: string, path: string) => {
+    try {
+      await navigator.clipboard.writeText(path)
+      setCopiedImageKey(key)
+      setTimeout(() => setCopiedImageKey((prev) => (prev === key ? null : prev)), 2000)
+    } catch {
+      // ignore clipboard errors
+    }
+  }
 
   const handleDelete = () => {
     if (!part) return
@@ -135,6 +173,12 @@ export function PartDetailPage() {
                   Батарейка
                 </span>
               )}
+              {part.has_image && (part.images?.length ?? 0) > 0 && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-semibold rounded-full bg-indigo-100 text-indigo-800">
+                  <HardDrive className="w-3.5 h-3.5" />
+                  Образ
+                </span>
+              )}
             </div>
             {part.model && (
               <p className="text-sm text-gray-500 mt-0.5">Модель: {part.model}</p>
@@ -149,14 +193,16 @@ export function PartDetailPage() {
               <Copy className="w-4 h-4" />
               <span className="hidden sm:inline">Копировать</span>
             </button>
-            <button
-              onClick={() => setEditing(true)}
-              className="flex items-center gap-1.5 px-3 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 text-sm"
-            >
-              <Pencil className="w-4 h-4" />
-              <span className="hidden sm:inline">Редактировать</span>
-            </button>
-            {isAdmin && (
+            {canModify && (
+              <button
+                onClick={() => setEditing(true)}
+                className="flex items-center gap-1.5 px-3 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 text-sm"
+              >
+                <Pencil className="w-4 h-4" />
+                <span className="hidden sm:inline">Редактировать</span>
+              </button>
+            )}
+            {canDelete && (
               <button
                 onClick={handleDelete}
                 className="flex items-center gap-1.5 px-3 py-2 border border-red-200 text-red-600 rounded-lg hover:bg-red-50 text-sm"
@@ -182,12 +228,14 @@ export function PartDetailPage() {
                       className="h-24 w-24 object-cover rounded-lg cursor-pointer hover:opacity-80"
                       onClick={() => setViewImage(url)}
                     />
-                    <button
-                      onClick={() => handleDeletePhoto(url)}
-                      className="absolute top-1 right-1 p-1 bg-red-500 text-white rounded-full opacity-0 group-hover:opacity-100 transition-opacity"
-                    >
-                      <X className="w-3 h-3" />
-                    </button>
+                    {canModify && (
+                      <button
+                        onClick={() => handleDeletePhoto(url)}
+                        className="absolute top-1 right-1 p-1 bg-red-500 text-white rounded-full opacity-0 group-hover:opacity-100 transition-opacity"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    )}
                   </div>
                 ))}
               </div>
@@ -309,6 +357,71 @@ export function PartDetailPage() {
             </div>
           )}
 
+          {part.has_image && (part.images?.length ?? 0) > 0 && (
+            <div className="border border-indigo-200 bg-indigo-50/50 rounded-xl p-4 space-y-2.5">
+              <div className="flex items-center gap-2 font-semibold text-sm text-indigo-900">
+                <HardDrive className="w-4 h-4 text-indigo-600" />
+                <span>Образы ({part.images!.length})</span>
+              </div>
+              <div className="space-y-2">
+                {part.images!.map((img, idx) => {
+                  const key = img.id || String(idx)
+                  const isHttp = /^https?:\/\//i.test(img.path.trim())
+                  return (
+                    <div
+                      key={key}
+                      className="bg-white border border-indigo-200 rounded-lg p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                    >
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2 text-xs">
+                          {img.name && (
+                            <span className="font-semibold text-gray-900">{img.name}</span>
+                          )}
+                          {img.created_at && (
+                            <span className="text-gray-500">Создан: {formatDate(img.created_at)}</span>
+                          )}
+                        </div>
+                        <div className="text-xs font-mono text-gray-800 break-all bg-gray-50 px-2 py-1 rounded border border-gray-200">
+                          {img.path}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-center">
+                        <button
+                          type="button"
+                          onClick={() => handleCopyImagePath(key, img.path)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 border border-gray-300 bg-white rounded-md hover:bg-gray-100 text-xs font-medium text-gray-700"
+                        >
+                          {copiedImageKey === key ? (
+                            <>
+                              <Check className="w-3.5 h-3.5 text-green-600" />
+                              <span className="text-green-700">Скопировано</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="w-3.5 h-3.5" />
+                              <span>Копировать</span>
+                            </>
+                          )}
+                        </button>
+                        {isHttp && (
+                          <a
+                            href={img.path}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="p-1.5 border border-gray-300 bg-white rounded-md hover:bg-gray-100 text-blue-600"
+                            title="Открыть ссылку"
+                          >
+                            <ExternalLink className="w-3.5 h-3.5" />
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+          )}
+
           {part.description && (
             <div>
               <h3 className="text-sm font-medium text-gray-500 mb-1">Описание</h3>
@@ -338,6 +451,47 @@ export function PartDetailPage() {
                 <div>
                   <h3 className="text-sm font-medium text-gray-500 mb-1">Учётный номер</h3>
                   <p className="text-gray-700">{part.inventory_number}</p>
+                </div>
+              )}
+              {part.inventory_number && (
+                <div>
+                  <div className="flex items-center gap-2 mb-1">
+                    <h3 className="text-sm font-medium text-gray-500">Количество (Google Таблица)</h3>
+                    {isSheetConfigured && (
+                      <button
+                        type="button"
+                        onClick={() => void refetchStock()}
+                        disabled={stockFetching}
+                        className="p-1 text-gray-400 hover:text-blue-600 rounded"
+                        title="Обновить остаток"
+                      >
+                        <RefreshCw className={`w-3.5 h-3.5 ${stockFetching ? 'animate-spin' : ''}`} />
+                      </button>
+                    )}
+                  </div>
+                  {!isSheetConfigured ? (
+                    <p className="text-sm text-gray-400">Таблица не настроена</p>
+                  ) : stockLoading ? (
+                    <p className="text-sm text-gray-400">Загрузка...</p>
+                  ) : stockError ? (
+                    <p className="text-sm text-red-600">
+                      {stockError instanceof Error ? stockError.message : 'Ошибка загрузки таблицы'}
+                    </p>
+                  ) : (
+                    (() => {
+                      const qty = lookupQuantityByInventoryNumber(
+                        stockData?.stockMap,
+                        part.inventory_number
+                      )
+                      return qty !== null ? (
+                        <span className="inline-block px-2.5 py-1 text-sm font-semibold rounded-md bg-blue-50 text-blue-800 border border-blue-200">
+                          {qty}
+                        </span>
+                      ) : (
+                        <p className="text-sm text-gray-500">Не найдено по номеру «{part.inventory_number}»</p>
+                      )
+                    })()
+                  )}
                 </div>
               )}
               {part.storage_location && (
@@ -376,12 +530,14 @@ export function PartDetailPage() {
                       <a href={url} target="_blank" rel="noopener noreferrer" className="text-sm text-blue-600 truncate flex-1">
                         {fileName}
                       </a>
-                      <button
-                        onClick={() => handleDeleteFile(url)}
-                        className="p-1 text-red-400 hover:text-red-600 opacity-0 group-hover:opacity-100 transition-opacity"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                      {canModify && (
+                        <button
+                          onClick={() => handleDeleteFile(url)}
+                          className="p-1 text-red-400 hover:text-red-600 opacity-0 group-hover:opacity-100 transition-opacity"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
                     </div>
                   )
                 })}

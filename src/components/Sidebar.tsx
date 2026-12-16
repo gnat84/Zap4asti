@@ -3,9 +3,23 @@ import { useState } from 'react'
 import { supabase } from '@/lib/supabase'
 import { useQuery } from '@tanstack/react-query'
 import { useWorkshops } from '@/hooks/useWorkshops'
+import { useTrashItems } from '@/hooks/useTrash'
 import { isNewerVersion, CURRENT_VERSION } from '@/lib/utils'
 import { useBackButtonHandler } from '@/hooks/useBackButton'
-import { Plus, Factory, X, Shield, Search, Key, Upload, Eye, EyeOff, BatteryCharging } from 'lucide-react'
+import {
+  Plus,
+  Factory,
+  X,
+  Shield,
+  Search,
+  Key,
+  Upload,
+  Eye,
+  EyeOff,
+  BatteryCharging,
+  HardDrive,
+  Trash2,
+} from 'lucide-react'
 import { useAuth } from '@/hooks/useAuth'
 import { VersionUploadModal } from './VersionUploadModal'
 import { VersionUpdateBanner } from './VersionUpdateBanner'
@@ -27,7 +41,8 @@ export function Sidebar({ onAddWorkshop, onSearch, onClose }: SidebarProps) {
   const [showPassword, setShowPassword] = useState(false)
   const [showUploadModal, setShowUploadModal] = useState(false)
   const location = useLocation()
-  const { isAdmin } = useAuth()
+  const { isAdmin, canManageWorkshops } = useAuth()
+  const { data: trashItems = [] } = useTrashItems(isAdmin)
 
   useBackButtonHandler(showPasswordConfirm, () => setShowPasswordConfirm(false))
   useBackButtonHandler(showPasswordForm, () => setShowPasswordForm(false))
@@ -90,12 +105,14 @@ export function Sidebar({ onAddWorkshop, onSearch, onClose }: SidebarProps) {
           >
             <Search className="w-5 h-5" />
           </button>
-          <button
-            onClick={onAddWorkshop}
-            className="p-1.5 text-gray-500 hover:text-gray-700 hover:bg-gray-200 rounded-md"
-          >
-            <Plus className="w-5 h-5" />
-          </button>
+          {canManageWorkshops && (
+            <button
+              onClick={onAddWorkshop}
+              className="p-1.5 text-gray-500 hover:text-gray-700 hover:bg-gray-200 rounded-md"
+            >
+              <Plus className="w-5 h-5" />
+            </button>
+          )}
           {onClose && (
             <button
               onClick={onClose}
@@ -150,6 +167,39 @@ export function Sidebar({ onAddWorkshop, onSearch, onClose }: SidebarProps) {
           <BatteryCharging className="w-4 h-4 shrink-0 text-blue-600" />
           <span className="truncate">Аккумуляторы</span>
         </Link>
+        <Link
+          to="/images"
+          onClick={handleNavClick}
+          className={`flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm mb-0.5 ${
+            location.pathname === '/images'
+              ? 'bg-indigo-50 text-indigo-700 font-medium'
+              : 'text-gray-700 hover:bg-gray-100'
+          }`}
+        >
+          <HardDrive className="w-4 h-4 shrink-0 text-indigo-600" />
+          <span className="truncate">Образы</span>
+        </Link>
+        {isAdmin && (
+          <Link
+            to="/trash"
+            onClick={handleNavClick}
+            className={`flex items-center justify-between gap-2 px-3 py-2.5 rounded-lg text-sm mb-0.5 ${
+              location.pathname === '/trash'
+                ? 'bg-red-50 text-red-700 font-medium'
+                : 'text-red-600 hover:bg-red-50'
+            }`}
+          >
+            <span className="flex items-center gap-2.5 min-w-0">
+              <Trash2 className="w-4 h-4 shrink-0" />
+              <span className="truncate">Корзина</span>
+            </span>
+            {trashItems.length > 0 && (
+              <span className="px-1.5 py-0.5 text-[11px] font-semibold bg-red-100 text-red-700 rounded-full shrink-0">
+                {trashItems.length}
+              </span>
+            )}
+          </Link>
+        )}
         {isAdmin && (
           <Link
             to="/admin"

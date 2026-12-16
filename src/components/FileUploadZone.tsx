@@ -1,6 +1,7 @@
-import { useRef } from 'react'
-import { uploadToStorage } from '@/lib/storage'
+import { useRef, useState } from 'react'
+import { uploadToStorage, type UploadProgressState } from '@/lib/storage'
 import { CachedImg } from './CachedImg'
+import { UploadProgressBar } from './UploadProgressBar'
 import { X, Upload, Camera, FileText } from 'lucide-react'
 
 interface FileUploadZoneProps {
@@ -34,19 +35,40 @@ export function FileUploadZone({
 }: FileUploadZoneProps) {
   const galleryRef = useRef<HTMLInputElement>(null)
   const cameraRef = useRef<HTMLInputElement>(null)
+  const [uploadProgress, setUploadProgress] = useState<UploadProgressState | null>(null)
 
   const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files
     if (!files || files.length === 0) return
+    const fileList = Array.from(files)
     onUploadStart?.()
     try {
-      for (const file of Array.from(files)) {
-        const url = await uploadToStorage(file, folder)
-        if (url) onUrlsChange([...urls, url])
+      let currentUrls = [...urls]
+      for (let i = 0; i < fileList.length; i++) {
+        const file = fileList[i]
+        setUploadProgress({
+          fileName: file.name,
+          currentIndex: i + 1,
+          totalFiles: fileList.length,
+          percent: 0,
+        })
+        const url = await uploadToStorage(file, folder, 'parts-files', (percent) => {
+          setUploadProgress({
+            fileName: file.name,
+            currentIndex: i + 1,
+            totalFiles: fileList.length,
+            percent,
+          })
+        })
+        if (url) {
+          currentUrls = [...currentUrls, url]
+          onUrlsChange(currentUrls)
+        }
       }
     } catch (err) {
       onError?.(err instanceof Error ? err.message : 'Ошибка загрузки')
     } finally {
+      setUploadProgress(null)
       onUploadEnd?.()
       if (e.target) e.target.value = ''
     }
@@ -107,6 +129,8 @@ export function FileUploadZone({
           Добавить файл
         </button>
       )}
+
+      <UploadProgressBar progress={uploadProgress} className="mt-2" />
 
       {urls.length > 0 && (
         <div className={type === 'image' ? 'mt-2 flex flex-wrap gap-2' : 'mt-2 space-y-1'}>

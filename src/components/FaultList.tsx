@@ -14,7 +14,9 @@ interface FaultListProps {
 }
 
 export function FaultList({ line }: FaultListProps) {
-  const { isAdmin } = useAuth()
+  const { canModifyInWorkshop, canDeleteInWorkshop } = useAuth()
+  const canModify = canModifyInWorkshop(line.workshop_id)
+  const canDelete = canDeleteInWorkshop(line.workshop_id)
   const { data: faults = [] } = useFaults(line.id)
   const deleteFault = useDeleteFault()
   const [viewImage, setViewImage] = useState<string | null>(null)
@@ -73,13 +75,15 @@ export function FaultList({ line }: FaultListProps) {
                     )}
                   </div>
                   <div className="flex gap-1 shrink-0">
-                    <button
-                      onClick={() => setEditingFault(fault)}
-                      className="p-1.5 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-md"
-                    >
-                      <Pencil className="w-4 h-4" />
-                    </button>
-                    {isAdmin && (
+                    {canModify && (
+                      <button
+                        onClick={() => setEditingFault(fault)}
+                        className="p-1.5 text-gray-400 hover:text-blue-600 hover:bg-blue-50 rounded-md"
+                      >
+                        <Pencil className="w-4 h-4" />
+                      </button>
+                    )}
+                    {canDelete && (
                       <button
                         onClick={() => handleDelete(fault.id)}
                         className="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-md"

@@ -5,6 +5,12 @@ export interface AuthContextType {
   user: User | null
   loading: boolean
   isAdmin: boolean
+  isResponsible: boolean
+  responsibleWorkshopIds: string[]
+  canManageWorkshops: boolean
+  canDeleteWorkshops: boolean
+  canModifyInWorkshop: (workshopId?: string | null) => boolean
+  canDeleteInWorkshop: (workshopId?: string | null) => boolean
   signIn: (email: string, password: string) => Promise<{ error: Error | null }>
   signOut: () => Promise<void>
 }
