@@ -19,6 +19,7 @@ import {
   BatteryCharging,
   HardDrive,
   Trash2,
+  FileSpreadsheet,
 } from 'lucide-react'
 import { useAuth } from '@/hooks/useAuth'
 import { VersionUploadModal } from './VersionUploadModal'
@@ -28,10 +29,11 @@ import type { AppVersion } from '@/types'
 interface SidebarProps {
   onAddWorkshop: () => void
   onSearch: () => void
+  onOpenStock?: () => void
   onClose?: () => void
 }
 
-export function Sidebar({ onAddWorkshop, onSearch, onClose }: SidebarProps) {
+export function Sidebar({ onAddWorkshop, onSearch, onOpenStock, onClose }: SidebarProps) {
   const [showPasswordConfirm, setShowPasswordConfirm] = useState(false)
   const [showPasswordForm, setShowPasswordForm] = useState(false)
   const [newPassword, setNewPassword] = useState('')
@@ -199,6 +201,16 @@ export function Sidebar({ onAddWorkshop, onSearch, onClose }: SidebarProps) {
               </span>
             )}
           </Link>
+        )}
+        {isAdmin && onOpenStock && (
+          <button
+            type="button"
+            onClick={onOpenStock}
+            className="flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm text-emerald-700 hover:bg-emerald-50 w-full mb-0.5"
+          >
+            <FileSpreadsheet className="w-4 h-4 shrink-0" />
+            <span className="truncate">Склад</span>
+          </button>
         )}
         {isAdmin && (
           <Link

@@ -4,7 +4,6 @@ import { useWorkshops } from '@/hooks/useWorkshops'
 import { Navigate } from 'react-router-dom'
 import { Breadcrumb } from '@/components/Breadcrumb'
 import { formatRoleLabel } from '@/lib/permissions'
-import { GoogleSheetSettingsModal } from '@/components/GoogleSheetSettingsModal'
 import {
   useUsers,
   useCreateUser,
@@ -15,7 +14,7 @@ import {
   useSetUserActiveStatus,
   type ProfileUser,
 } from '@/hooks/useUsers'
-import { Users, Shield, ShieldOff, Plus, Key, Trash2, Pencil, X, UserX, UserCheck, UserCog, FileSpreadsheet } from 'lucide-react'
+import { Users, Shield, ShieldOff, Plus, Key, Trash2, Pencil, X, UserX, UserCheck, UserCog } from 'lucide-react'
 import { useBackButtonHandler } from '@/hooks/useBackButton'
 import { useUnsavedClose } from '@/hooks/useUnsavedClose'
 import { formatDate } from '@/lib/utils'
@@ -23,7 +22,6 @@ import { formatDate } from '@/lib/utils'
 export function AdminPage() {
   const { user: currentUser, isAdmin, loading: authLoading } = useAuth()
   const [showCreate, setShowCreate] = useState(false)
-  const [showSheetSettings, setShowSheetSettings] = useState(false)
   const [editingUser, setEditingUser] = useState<ProfileUser | null>(null)
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all')
   const [actionError, setActionError] = useState('')
@@ -110,25 +108,15 @@ export function AdminPage() {
   return (
     <div>
       <Breadcrumb items={[{ label: 'Пользователи', path: '/admin' }]} />
-      <div className="flex flex-wrap items-center justify-between gap-2 mb-5">
+      <div className="flex items-center justify-between mb-5">
         <h2 className="text-xl md:text-2xl font-bold">Пользователи</h2>
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => setShowSheetSettings(true)}
-            className="flex items-center gap-2 px-3 py-2.5 border border-green-300 bg-green-50 text-green-800 rounded-lg hover:bg-green-100 text-sm font-medium"
-          >
-            <FileSpreadsheet className="w-4 h-4" />
-            Таблица остатков
-          </button>
-          <button
-            onClick={() => setShowCreate(true)}
-            className="flex items-center gap-2 px-4 py-2.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm font-medium"
-          >
-            <Plus className="w-4 h-4" />
-            Добавить
-          </button>
-        </div>
+        <button
+          onClick={() => setShowCreate(true)}
+          className="flex items-center gap-2 px-4 py-2.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 text-sm font-medium"
+        >
+          <Plus className="w-4 h-4" />
+          Добавить
+        </button>
       </div>
 
       {(error || actionError) && (
@@ -326,10 +314,6 @@ export function AdminPage() {
 
       {editingUser && (
         <UserModal initialData={editingUser} onClose={() => setEditingUser(null)} />
-      )}
-
-      {showSheetSettings && (
-        <GoogleSheetSettingsModal onClose={() => setShowSheetSettings(false)} />
       )}
     </div>
   )

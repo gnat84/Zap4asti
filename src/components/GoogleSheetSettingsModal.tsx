@@ -4,9 +4,9 @@ import {
   useSaveGoogleSheetStockConfig,
   fetchGoogleSheetStock,
 } from '@/hooks/useGoogleSheetStock'
-import { DEFAULT_GOOGLE_SHEET_CONFIG } from '@/lib/googleSheets'
+import { DEFAULT_GOOGLE_SHEET_CONFIG, extractGoogleSheetIds } from '@/lib/googleSheets'
 import { useUnsavedClose } from '@/hooks/useUnsavedClose'
-import { X, FileSpreadsheet, CheckCircle2 } from 'lucide-react'
+import { X, FileSpreadsheet, CheckCircle2, ExternalLink } from 'lucide-react'
 import type { GoogleSheetStockConfig } from '@/types'
 
 interface GoogleSheetSettingsModalProps {
@@ -181,6 +181,34 @@ export function GoogleSheetSettingsModal({ onClose }: GoogleSheetSettingsModalPr
             >
               {testing ? 'Проверка...' : 'Проверить подключение'}
             </button>
+            {(() => {
+              const { spreadsheetId, gid } = extractGoogleSheetIds(currentConfig.sheet_url)
+              const openUrl = /^https?:\/\//i.test(currentConfig.sheet_url)
+                ? currentConfig.sheet_url
+                : spreadsheetId
+                  ? `https://docs.google.com/spreadsheets/d/${spreadsheetId}/edit${gid ? `#gid=${gid}` : ''}`
+                  : ''
+              return openUrl ? (
+                <a
+                  href={openUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 border border-blue-300 text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-lg text-sm font-medium"
+                >
+                  <ExternalLink className="w-4 h-4" />
+                  Открыть
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  disabled
+                  className="inline-flex items-center gap-1.5 px-3 py-2 border border-gray-200 text-gray-400 bg-gray-50 rounded-lg text-sm font-medium cursor-not-allowed"
+                >
+                  <ExternalLink className="w-4 h-4" />
+                  Открыть
+                </button>
+              )
+            })()}
           </div>
 
           <div className="flex gap-3 pt-2">

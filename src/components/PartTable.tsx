@@ -6,6 +6,7 @@ import { useGoogleSheetStock } from '@/hooks/useGoogleSheetStock'
 import { lookupQuantityByInventoryNumber } from '@/lib/googleSheets'
 import { useBackButtonHandler } from '@/hooks/useBackButton'
 import { resolvePhotoUrls, resolveFileUrls, firstUrl } from '@/lib/utils'
+import { formatAuditAuthor } from './AuditBlock'
 import { PartForm } from './PartForm'
 import { ImageViewer } from './ImageViewer'
 import { BranchPickerModal } from './BranchPickerModal'
@@ -46,23 +47,23 @@ export function PartTable({ parts }: PartTableProps) {
 
   return (
     <>
-      <div className="hidden md:block overflow-x-auto">
+      <div className="hidden md:block overflow-x-auto border border-gray-100 rounded-xl bg-white">
         <table className="w-full border-collapse">
           <thead>
-            <tr className="border-b border-gray-200">
-              <th className="text-left py-3 px-4 text-sm font-medium text-gray-500">Название</th>
-              <th className="text-left py-3 px-4 text-sm font-medium text-gray-500">Модель</th>
-              <th className="text-left py-3 px-4 text-sm font-medium text-gray-500">Описание</th>
-              <th className="text-left py-3 px-4 text-sm font-medium text-gray-500">Фото</th>
-              <th className="text-left py-3 px-4 text-sm font-medium text-gray-500">Наличие</th>
-              <th className="text-left py-3 px-4 text-sm font-medium text-gray-500">Количество</th>
-              {isAdmin && <th className="text-left py-3 px-4 text-sm font-medium text-gray-500">Учётный номер</th>}
-              {isAdmin && <th className="text-left py-3 px-4 text-sm font-medium text-gray-500">Место хранения</th>}
-              <th className="text-left py-3 px-4 text-sm font-medium text-gray-500">Файл</th>
-              <th className="text-left py-3 px-4 text-sm font-medium text-gray-500">Ссылка</th>
-              {isAdmin && <th className="text-left py-3 px-4 text-sm font-medium text-gray-500">Создатель</th>}
-              {isAdmin && <th className="text-left py-3 px-4 text-sm font-medium text-gray-500">Редактор</th>}
-              <th className="text-left py-3 px-4 text-sm font-medium text-gray-500">Действия</th>
+            <tr className="border-b border-gray-200 bg-gray-50/70">
+              <th className="text-left py-2.5 px-2.5 text-xs font-semibold text-gray-500 whitespace-nowrap">Название</th>
+              <th className="text-left py-2.5 px-2.5 text-xs font-semibold text-gray-500 whitespace-nowrap">Модель</th>
+              <th className="text-left py-2.5 px-2.5 text-xs font-semibold text-gray-500 whitespace-nowrap">Описание</th>
+              <th className="text-left py-2.5 px-2.5 text-xs font-semibold text-gray-500 whitespace-nowrap">Фото</th>
+              <th className="text-left py-2.5 px-2.5 text-xs font-semibold text-gray-500 whitespace-nowrap">Наличие</th>
+              <th className="text-left py-2.5 px-2.5 text-xs font-semibold text-gray-500 whitespace-nowrap">Количество</th>
+              {isAdmin && <th className="text-left py-2.5 px-2.5 text-xs font-semibold text-gray-500 whitespace-nowrap">Учётный номер</th>}
+              {isAdmin && <th className="text-left py-2.5 px-2.5 text-xs font-semibold text-gray-500 whitespace-nowrap">Место хранения</th>}
+              <th className="text-left py-2.5 px-2.5 text-xs font-semibold text-gray-500 whitespace-nowrap">Файл</th>
+              <th className="text-left py-2.5 px-2.5 text-xs font-semibold text-gray-500 whitespace-nowrap">Ссылка</th>
+              {isAdmin && <th className="text-left py-2.5 px-2.5 text-xs font-semibold text-gray-500 whitespace-nowrap">Создатель</th>}
+              {isAdmin && <th className="text-left py-2.5 px-2.5 text-xs font-semibold text-gray-500 whitespace-nowrap">Редактор</th>}
+              <th className="text-left py-2.5 px-2.5 text-xs font-semibold text-gray-500 whitespace-nowrap">Действия</th>
             </tr>
           </thead>
           <tbody>
@@ -80,7 +81,7 @@ export function PartTable({ parts }: PartTableProps) {
                   className="border-b border-gray-100 hover:bg-gray-50 cursor-pointer"
                   onClick={() => window.location.hash = `#/part/${part.id}`}
                 >
-                  <td className="py-3 px-4 font-medium">
+                  <td className="py-2.5 px-2.5 font-medium max-w-[200px]">
                     <div className="flex items-center gap-1.5 flex-wrap">
                       <Link to={`/part/${part.id}`} className="text-blue-600 hover:text-blue-800 hover:underline">
                         {part.name}
@@ -105,20 +106,20 @@ export function PartTable({ parts }: PartTableProps) {
                       )}
                     </div>
                   </td>
-                  <td className="py-3 px-4 text-sm text-gray-600">{part.model || '—'}</td>
-                  <td className="py-3 px-4 text-sm text-gray-600 max-w-xs truncate">{part.description}</td>
-                  <td className="py-3 px-4">
+                  <td className="py-2.5 px-2.5 text-sm text-gray-600 max-w-[150px] break-words">{part.model || '—'}</td>
+                  <td className="py-2.5 px-2.5 text-sm text-gray-600 max-w-[210px] truncate">{part.description}</td>
+                  <td className="py-2.5 px-2.5">
                     {firstPhoto && (
                       <img
                         src={firstPhoto}
                         alt={part.name}
-                        className="h-10 w-10 object-cover rounded cursor-pointer"
+                        className="h-10 w-10 object-cover rounded cursor-pointer shrink-0"
                         onClick={(e) => { e.stopPropagation(); setViewImage(firstPhoto) }}
                       />
                     )}
                   </td>
-                  <td className="py-3 px-4">
-                    <span className={`inline-block px-2 py-1 text-xs rounded-full ${
+                  <td className="py-2.5 px-2.5 whitespace-nowrap">
+                    <span className={`inline-block px-2 py-0.5 text-xs rounded-full ${
                       part.in_stock
                         ? 'bg-green-100 text-green-800'
                         : 'bg-red-100 text-red-800'
@@ -126,7 +127,7 @@ export function PartTable({ parts }: PartTableProps) {
                       {part.in_stock ? 'В наличии' : 'Нет'}
                     </span>
                   </td>
-                  <td className="py-3 px-4 text-sm text-gray-700">
+                  <td className="py-2.5 px-2.5 text-sm text-gray-700 whitespace-nowrap">
                     {part.in_stock && part.inventory_number ? (
                       !isSheetConfigured ? (
                         '—'
@@ -143,9 +144,9 @@ export function PartTable({ parts }: PartTableProps) {
                       '—'
                     )}
                   </td>
-                  {isAdmin && <td className="py-3 px-4 text-sm">{part.inventory_number}</td>}
-                  {isAdmin && <td className="py-3 px-4 text-sm">{part.storage_location}</td>}
-                  <td className="py-3 px-4" onClick={e => e.stopPropagation()}>
+                  {isAdmin && <td className="py-2.5 px-2.5 text-sm whitespace-nowrap">{part.inventory_number}</td>}
+                  {isAdmin && <td className="py-2.5 px-2.5 text-sm max-w-[140px] truncate">{part.storage_location}</td>}
+                  <td className="py-2.5 px-2.5" onClick={e => e.stopPropagation()}>
                     {firstUrl(resolveFileUrls(part)) && (
                       <a href={firstUrl(resolveFileUrls(part))!} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:text-blue-800">
                         <FileText className="w-4 h-4" />
@@ -153,16 +154,24 @@ export function PartTable({ parts }: PartTableProps) {
                       </a>
                     )}
                   </td>
-                  <td className="py-3 px-4" onClick={e => e.stopPropagation()}>
+                  <td className="py-2.5 px-2.5" onClick={e => e.stopPropagation()}>
                     {part.link && (
                       <a href={part.link} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:text-blue-800">
                         <ExternalLink className="w-4 h-4" />
                       </a>
                     )}
                   </td>
-                  {isAdmin && <td className="py-3 px-4 text-sm text-gray-500">{part.created_by}</td>}
-                  {isAdmin && <td className="py-3 px-4 text-sm text-gray-500">{part.updated_by}</td>}
-                  <td className="py-3 px-4" onClick={e => e.stopPropagation()}>
+                  {isAdmin && (
+                    <td className="py-2.5 px-2.5 text-xs text-gray-500 max-w-[130px] truncate">
+                      {formatAuditAuthor(part.created_by_user, part.created_by)}
+                    </td>
+                  )}
+                  {isAdmin && (
+                    <td className="py-2.5 px-2.5 text-xs text-gray-500 max-w-[130px] truncate">
+                      {formatAuditAuthor(part.updated_by_user, part.updated_by)}
+                    </td>
+                  )}
+                  <td className="py-2.5 px-2.5 whitespace-nowrap" onClick={e => e.stopPropagation()}>
                     <div className="flex gap-2">
                       <button
                         onClick={() => setCopyingPart(part)}

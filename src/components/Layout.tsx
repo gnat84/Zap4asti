@@ -3,6 +3,7 @@ import { Outlet, Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Sidebar } from './Sidebar'
 import { WorkshopForm } from './WorkshopForm'
+import { GoogleSheetSettingsModal } from './GoogleSheetSettingsModal'
 import { useAuth } from '@/hooks/useAuth'
 import { supabase } from '@/lib/supabase'
 import { isNewerVersion, CURRENT_VERSION } from '@/lib/utils'
@@ -12,6 +13,7 @@ import type { Part, AppVersion } from '@/types'
 
 export function Layout() {
   const [showWorkshopForm, setShowWorkshopForm] = useState(false)
+  const [showStockModal, setShowStockModal] = useState(false)
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [sidebarKey, setSidebarKey] = useState(0)
   const [showSearch, setShowSearch] = useState(false)
@@ -135,11 +137,15 @@ export function Layout() {
             setSidebarOpen(false)
             setShowSearch(true)
           }}
+          onOpenStock={() => {
+            setSidebarOpen(false)
+            setShowStockModal(true)
+          }}
           onClose={() => setSidebarOpen(false)}
         />
       </div>
 
-      <main className="flex-1 overflow-y-auto">
+      <main className="flex-1 min-w-0 overflow-y-auto">
         <header className="border-b border-gray-200 px-4 py-3 md:px-6 flex items-center justify-between">
           <h1 className="text-lg font-semibold md:text-xl pl-10 md:pl-0">Учёт запчастей</h1>
           <div className="flex items-center gap-3">
@@ -179,6 +185,9 @@ export function Layout() {
       </main>
       {showWorkshopForm && (
         <WorkshopForm onClose={() => setShowWorkshopForm(false)} />
+      )}
+      {showStockModal && (
+        <GoogleSheetSettingsModal onClose={() => setShowStockModal(false)} />
       )}
 
       {showSearch && (
