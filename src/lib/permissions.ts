@@ -93,11 +93,12 @@ export function canAccessStock(
 }
 
 /**
- * Returns true when active user can view "Видеонаблюдение" objects & cameras (admin or responsible).
+ * Returns true when active user can view "Видеонаблюдение" objects & cameras
+ * (admin or responsible assigned specifically to that workshop).
  */
 export function canViewCctv(
-  user: Pick<User, 'role' | 'is_active'> | null | undefined
+  user: Pick<User, 'role' | 'is_active' | 'responsible_workshop_ids'> | null | undefined,
+  workshopId?: string | null
 ): boolean {
-  if (!user || user.is_active === false) return false
-  return user.role === 'admin' || user.role === 'responsible'
+  return canDeleteWorkshopContent(user, workshopId)
 }

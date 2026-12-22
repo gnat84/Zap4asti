@@ -27,7 +27,7 @@ export function VideoSurveillanceView({
   canDelete,
 }: VideoSurveillanceViewProps) {
   const { user } = useAuth()
-  const hasCctvAccess = canViewCctv(user)
+  const hasCctvAccess = canViewCctv(user, workshopId)
   const { data: objects = [], isLoading: objectsLoading } = useCctvObjects(
     hasCctvAccess ? workshopId : undefined
   )
@@ -113,7 +113,7 @@ export function VideoSurveillanceView({
         <Lock className="w-10 h-10 text-gray-300 mx-auto mb-3" />
         <p className="text-base font-medium text-gray-800">Доступ ограничен</p>
         <p className="text-sm text-gray-500 mt-1">
-          Содержимое раздела «Видеонаблюдение» доступно только администраторам и ответственным.
+          Содержимое раздела «Видеонаблюдение» доступно только администраторам и ответственным за этот раздел.
         </p>
       </div>
     )

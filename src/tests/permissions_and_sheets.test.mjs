@@ -82,13 +82,17 @@ test('permissions: canAccessStock follows admin role and per-user checkbox', () 
   )
 })
 
-test('permissions: canViewCctv allows only active admin and responsible', () => {
-  assert.equal(canViewCctv({ role: 'admin', is_active: true }), true)
-  assert.equal(canViewCctv({ role: 'responsible', is_active: true }), true)
-  assert.equal(canViewCctv({ role: 'user', is_active: true }), false)
-  assert.equal(canViewCctv({ role: 'admin', is_active: false }), false)
-  assert.equal(canViewCctv({ role: 'responsible', is_active: false }), false)
-  assert.equal(canViewCctv(null), false)
+test('permissions: canViewCctv allows only active admin and responsible assigned to CCTV workshop', () => {
+  const cctvId = 'cctv-ws-1'
+  const otherId = 'ws-2'
+  assert.equal(canViewCctv({ role: 'admin', is_active: true, responsible_workshop_ids: [] }, cctvId), true)
+  assert.equal(canViewCctv({ role: 'responsible', is_active: true, responsible_workshop_ids: [cctvId] }, cctvId), true)
+  assert.equal(canViewCctv({ role: 'responsible', is_active: true, responsible_workshop_ids: [otherId] }, cctvId), false)
+  assert.equal(canViewCctv({ role: 'responsible', is_active: true, responsible_workshop_ids: [] }, cctvId), false)
+  assert.equal(canViewCctv({ role: 'user', is_active: true, responsible_workshop_ids: [cctvId] }, cctvId), false)
+  assert.equal(canViewCctv({ role: 'admin', is_active: false, responsible_workshop_ids: [] }, cctvId), false)
+  assert.equal(canViewCctv({ role: 'responsible', is_active: false, responsible_workshop_ids: [cctvId] }, cctvId), false)
+  assert.equal(canViewCctv(null, cctvId), false)
 })
 
 test('googleSheets: extracts spreadsheet ID and gid from URL or raw ID', () => {
