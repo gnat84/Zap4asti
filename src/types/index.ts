@@ -185,3 +185,29 @@ export interface AppVersion {
   created_by: string | null
   created_at: string
 }
+
+export interface CctvObject {
+  id: string
+  workshop_id: string
+  name: string
+  sort_order: number
+  created_by: string | null
+  updated_by: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface CctvCamera {
+  id: string
+  object_id: string
+  workshop_id: string
+  camera_number: string
+  location: string
+  ip_address: string
+  camera_model: string
+  sort_order: number
+  created_by: string | null
+  updated_by: string | null
+  created_at: string
+  updated_at: string
+}

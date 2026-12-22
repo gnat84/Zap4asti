@@ -10,6 +10,8 @@ import { LineForm } from '@/components/LineForm'
 import { SectionForm } from '@/components/SectionForm'
 import { WorkshopForm } from '@/components/WorkshopForm'
 import { AuditBlock } from '@/components/AuditBlock'
+import { VideoSurveillanceView } from '@/components/VideoSurveillanceView'
+import { isVideoSurveillanceWorkshop } from '@/hooks/useCctv'
 import { Plus, ArrowRight, Inbox, Trash2, Pencil, Layers } from 'lucide-react'
 import { useBackButtonHandler } from '@/hooks/useBackButton'
 
@@ -28,6 +30,7 @@ export function WorkshopPage() {
   useBackButtonHandler(editingWorkshop, () => setEditingWorkshop(false))
 
   const { data: workshop } = useWorkshop(id)
+  const isCctv = isVideoSurveillanceWorkshop(workshop?.name)
   const { data: sections = [] } = useSections(id)
   const { data: lines = [] } = useLines(id)
   const deleteWorkshop = useDeleteWorkshop()
@@ -120,7 +123,7 @@ export function WorkshopPage() {
               </button>
             </>
           )}
-          {canModify && (
+          {canModify && !isCctv && (
             <>
               <button
                 onClick={() => setShowSectionForm(true)}
@@ -141,8 +144,16 @@ export function WorkshopPage() {
         </div>
       </div>
 
-      {workshop && (
-        <div className="bg-white border border-gray-200 rounded-xl p-5 md:p-6 mb-6">
+      {isCctv && id ? (
+        <VideoSurveillanceView
+          workshopId={id}
+          canModify={canModify}
+          canDelete={canDelete}
+        />
+      ) : (
+        <>
+          {workshop && (
+            <div className="bg-white border border-gray-200 rounded-xl p-5 md:p-6 mb-6">
           <div className="flex items-center justify-between">
             <div>
               <h3 className="text-sm font-medium text-gray-500 mb-1">Цех</h3>
@@ -266,6 +277,8 @@ export function WorkshopPage() {
             </div>
           ))}
         </div>
+      )}
+        </>
       )}
       {showLineForm && id && (
         <LineForm workshopId={id} onClose={() => setShowLineForm(false)} />

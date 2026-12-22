@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useWorkshops } from '@/hooks/useWorkshops'
 import { useTrashItems } from '@/hooks/useTrash'
 import { isNewerVersion, CURRENT_VERSION } from '@/lib/utils'
+import { isVideoSurveillanceWorkshop } from '@/hooks/useCctv'
 import { useBackButtonHandler } from '@/hooks/useBackButton'
 import {
   Plus,
@@ -20,6 +21,7 @@ import {
   HardDrive,
   Trash2,
   FileSpreadsheet,
+  Video,
 } from 'lucide-react'
 import { useAuth } from '@/hooks/useAuth'
 import { VersionUploadModal } from './VersionUploadModal'
@@ -139,7 +141,11 @@ export function Sidebar({ onAddWorkshop, onSearch, onOpenStock, onClose }: Sideb
                   : 'text-gray-700 hover:bg-gray-100'
               }`}
             >
-              <Factory className="w-4 h-4 shrink-0" />
+              {isVideoSurveillanceWorkshop(workshop.name) ? (
+                <Video className="w-4 h-4 shrink-0" />
+              ) : (
+                <Factory className="w-4 h-4 shrink-0" />
+              )}
               <span className="truncate">{workshop.name}</span>
             </Link>
           )
