@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom'
 import { useAuth } from '@/hooks/useAuth'
 import { useWorkshops, useDeleteWorkshop } from '@/hooks/useWorkshops'
 import { supabase } from '@/lib/supabase'
-import { Factory, Plus, Trash2 } from 'lucide-react'
+import { Factory, Plus, Trash2, Video } from 'lucide-react'
+import { isVideoSurveillanceWorkshop } from '@/hooks/useCctv'
 import { WorkshopForm } from '@/components/WorkshopForm'
 import { useBackButtonHandler } from '@/hooks/useBackButton'
 
@@ -91,7 +92,11 @@ export function DashboardPage() {
               >
                 <div className="flex items-center gap-3">
                   <div className="w-10 h-10 bg-blue-50 rounded-lg flex items-center justify-center shrink-0">
-                    <Factory className="w-5 h-5 text-blue-600" />
+                    {isVideoSurveillanceWorkshop(workshop.name) ? (
+                      <Video className="w-5 h-5 text-blue-600" />
+                    ) : (
+                      <Factory className="w-5 h-5 text-blue-600" />
+                    )}
                   </div>
                   <div className="min-w-0">
                     <h3 className="font-semibold text-base truncate">{workshop.name}</h3>
