@@ -91,3 +91,13 @@ export function canAccessStock(
   if (user.role === 'admin') return true
   return user.can_view_stock === true
 }
+
+/**
+ * Returns true when active user can view "Видеонаблюдение" objects & cameras (admin or responsible).
+ */
+export function canViewCctv(
+  user: Pick<User, 'role' | 'is_active'> | null | undefined
+): boolean {
+  if (!user || user.is_active === false) return false
+  return user.role === 'admin' || user.role === 'responsible'
+}

@@ -9,6 +9,7 @@ import {
   canDeleteWorkshops,
   formatRoleLabel,
   canAccessStock,
+  canViewCctv,
 } from '../lib/permissions.ts'
 import {
   DEFAULT_GOOGLE_SHEET_CONFIG,
@@ -79,6 +80,15 @@ test('permissions: canAccessStock follows admin role and per-user checkbox', () 
     canAccessStock({ role: 'responsible', is_active: false, can_view_stock: true }),
     false
   )
+})
+
+test('permissions: canViewCctv allows only active admin and responsible', () => {
+  assert.equal(canViewCctv({ role: 'admin', is_active: true }), true)
+  assert.equal(canViewCctv({ role: 'responsible', is_active: true }), true)
+  assert.equal(canViewCctv({ role: 'user', is_active: true }), false)
+  assert.equal(canViewCctv({ role: 'admin', is_active: false }), false)
+  assert.equal(canViewCctv({ role: 'responsible', is_active: false }), false)
+  assert.equal(canViewCctv(null), false)
 })
 
 test('googleSheets: extracts spreadsheet ID and gid from URL or raw ID', () => {

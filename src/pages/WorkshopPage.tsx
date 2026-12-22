@@ -147,7 +147,7 @@ export function WorkshopPage() {
       {isCctv && id ? (
         <VideoSurveillanceView
           workshopId={id}
-          canModify={canModify}
+          canModify={canDelete}
           canDelete={canDelete}
         />
       ) : (

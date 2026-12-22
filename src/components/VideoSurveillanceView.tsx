@@ -9,8 +9,10 @@ import {
   useUpdateCctvCamera,
   useDeleteCctvCamera,
 } from '@/hooks/useCctv'
+import { useAuth } from '@/hooks/useAuth'
+import { canViewCctv } from '@/lib/permissions'
 import { useBackButtonHandler } from '@/hooks/useBackButton'
-import { Plus, Pencil, Trash2, Search, Video, Copy, Check, X } from 'lucide-react'
+import { Plus, Pencil, Trash2, Search, Video, Copy, Check, X, Lock } from 'lucide-react'
 import type { CctvObject, CctvCamera } from '@/types'
 
 interface VideoSurveillanceViewProps {
@@ -24,8 +26,14 @@ export function VideoSurveillanceView({
   canModify,
   canDelete,
 }: VideoSurveillanceViewProps) {
-  const { data: objects = [], isLoading: objectsLoading } = useCctvObjects(workshopId)
-  const { data: allCameras = [], isLoading: camerasLoading } = useCctvCameras(workshopId)
+  const { user } = useAuth()
+  const hasCctvAccess = canViewCctv(user)
+  const { data: objects = [], isLoading: objectsLoading } = useCctvObjects(
+    hasCctvAccess ? workshopId : undefined
+  )
+  const { data: allCameras = [], isLoading: camerasLoading } = useCctvCameras(
+    hasCctvAccess ? workshopId : undefined
+  )
 
   const [selectedObjectId, setSelectedObjectId] = useState<string | null>(null)
   const [search, setSearch] = useState('')
@@ -97,6 +105,18 @@ export function VideoSurveillanceView({
     const label = cam.camera_number || cam.location || cam.ip_address || 'камеру'
     if (!confirm(`Удалить камеру «${label}»?`)) return
     deleteCamera.mutate({ id: cam.id, workshop_id: workshopId })
+  }
+
+  if (!hasCctvAccess) {
+    return (
+      <div className="bg-white border border-gray-200 rounded-xl p-10 text-center">
+        <Lock className="w-10 h-10 text-gray-300 mx-auto mb-3" />
+        <p className="text-base font-medium text-gray-800">Доступ ограничен</p>
+        <p className="text-sm text-gray-500 mt-1">
+          Содержимое раздела «Видеонаблюдение» доступно только администраторам и ответственным.
+        </p>
+      </div>
+    )
   }
 
   return (
