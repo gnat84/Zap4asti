@@ -14,6 +14,7 @@ interface UrlFields {
   file_urls?: string[] | null
   panel_photo_url?: string | null
   panel_photo_urls?: string[] | null
+  doc_file_urls?: string[] | null
   doc_photo_urls?: string[] | null
 }
 
@@ -32,6 +33,11 @@ export function resolveFileUrls(entity: UrlFields): string[] {
 export function resolvePanelPhotoUrls(entity: UrlFields): string[] {
   if (entity.panel_photo_urls && entity.panel_photo_urls.length > 0) return entity.panel_photo_urls
   if (entity.panel_photo_url) return [entity.panel_photo_url]
+  return []
+}
+
+export function resolveDocFileUrls(entity: UrlFields): string[] {
+  if (entity.doc_file_urls && entity.doc_file_urls.length > 0) return entity.doc_file_urls
   return []
 }
 

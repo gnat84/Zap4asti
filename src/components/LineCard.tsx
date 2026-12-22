@@ -12,6 +12,7 @@ import {
   resolvePhotoUrls,
   resolveFileUrls,
   resolvePanelPhotoUrls,
+  resolveDocFileUrls,
   resolveDocPhotoUrls,
   firstUrl,
   getFileDisplayName,
@@ -35,6 +36,7 @@ export function LineCard({ line, parts = [] }: LineCardProps) {
   const [docError, setDocError] = useState('')
 
   const docFileInputRef = useRef<HTMLInputElement>(null)
+  const schemeFileInputRef = useRef<HTMLInputElement>(null)
   const docGalleryInputRef = useRef<HTMLInputElement>(null)
   const docCameraInputRef = useRef<HTMLInputElement>(null)
 
@@ -82,16 +84,17 @@ export function LineCard({ line, parts = [] }: LineCardProps) {
   }
 
   const photos = resolvePhotoUrls(line)
+  const docFiles = resolveDocFileUrls(line)
   const files = resolveFileUrls(line)
   const docPhotos = resolveDocPhotoUrls(line)
   const panelPhotos = resolvePanelPhotoUrls(line)
   const credentials = line.credentials || []
   const visiblePanelPhotos = showAllPanelPhotos ? panelPhotos : panelPhotos.slice(0, 3)
-  const totalDocsCount = files.length + docPhotos.length
+  const totalDocsCount = docFiles.length + files.length + docPhotos.length
 
   const handleQuickDocUpload = async (
     e: React.ChangeEvent<HTMLInputElement>,
-    kind: 'file' | 'photo'
+    kind: 'docFile' | 'schemeFile' | 'photo'
   ) => {
     const selected = e.target.files
     if (!selected || selected.length === 0) return
@@ -122,7 +125,15 @@ export function LineCard({ line, parts = [] }: LineCardProps) {
         }
       }
       if (uploadedUrls.length > 0) {
-        if (kind === 'file') {
+        if (kind === 'docFile') {
+          const nextDocFiles = [...docFiles, ...uploadedUrls]
+          await updateLine.mutateAsync({
+            id: line.id,
+            doc_file_urls: nextDocFiles,
+            file_names: { ...(line.file_names ?? {}), ...newNames },
+            updated_by: user?.id || null,
+          })
+        } else if (kind === 'schemeFile') {
           const nextFiles = [...files, ...uploadedUrls]
           await updateLine.mutateAsync({
             id: line.id,
@@ -149,18 +160,28 @@ export function LineCard({ line, parts = [] }: LineCardProps) {
     }
   }
 
-  const handleRemoveDocFile = (url: string) => {
+  const handleRemoveDocFile = (url: string, kind: 'docFile' | 'schemeFile') => {
     if (!confirm('Удалить файл из документации?')) return
-    const nextFiles = files.filter((u) => u !== url)
     const nextNames = { ...(line.file_names ?? {}) }
     delete nextNames[url]
-    updateLine.mutate({
-      id: line.id,
-      file_url: firstUrl(nextFiles),
-      file_urls: nextFiles.length > 0 ? nextFiles : null,
-      file_names: nextNames,
-      updated_by: user?.id || null,
-    })
+    if (kind === 'docFile') {
+      const nextDocFiles = docFiles.filter((u) => u !== url)
+      updateLine.mutate({
+        id: line.id,
+        doc_file_urls: nextDocFiles,
+        file_names: nextNames,
+        updated_by: user?.id || null,
+      })
+    } else {
+      const nextFiles = files.filter((u) => u !== url)
+      updateLine.mutate({
+        id: line.id,
+        file_url: firstUrl(nextFiles),
+        file_urls: nextFiles.length > 0 ? nextFiles : null,
+        file_names: nextNames,
+        updated_by: user?.id || null,
+      })
+    }
   }
 
   const handleRemoveDocPhoto = (url: string) => {
@@ -247,7 +268,14 @@ export function LineCard({ line, parts = [] }: LineCardProps) {
                       ref={docFileInputRef}
                       type="file"
                       multiple
-                      onChange={(e) => handleQuickDocUpload(e, 'file')}
+                      onChange={(e) => handleQuickDocUpload(e, 'docFile')}
+                      className="sr-only"
+                    />
+                    <input
+                      ref={schemeFileInputRef}
+                      type="file"
+                      multiple
+                      onChange={(e) => handleQuickDocUpload(e, 'schemeFile')}
                       className="sr-only"
                     />
                     <input
@@ -274,7 +302,16 @@ export function LineCard({ line, parts = [] }: LineCardProps) {
                         className="flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50"
                       >
                         <Upload className="w-4 h-4" />
-                        Добавить файл
+                        Документация (файл)
+                      </button>
+                      <button
+                        type="button"
+                        disabled={Boolean(docUploadProgress) || updateLine.isPending}
+                        onClick={() => schemeFileInputRef.current?.click()}
+                        className="flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50"
+                      >
+                        <Upload className="w-4 h-4" />
+                        Электросхема (файл)
                       </button>
                       <button
                         type="button"
@@ -308,64 +345,75 @@ export function LineCard({ line, parts = [] }: LineCardProps) {
                   <p className="text-sm text-gray-400">Файлы и фото документации пока не добавлены</p>
                 )}
 
-                {files.length > 0 && (
-                  <div className="flex flex-wrap gap-2">
-                    {files.map((url, i) => {
-                      const name = getFileDisplayName(url, line.file_names, `Файл ${i + 1}`)
-                      return (
-                        <div
-                          key={url + i}
-                          className="flex items-center gap-1.5 px-3 py-2 text-sm bg-gray-50 text-gray-700 rounded-lg border border-gray-200/70 group"
-                        >
-                          <a
-                            href={url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="flex items-center gap-1.5 hover:text-blue-600 min-w-0"
-                          >
-                            <FileText className="w-4 h-4 text-gray-400 shrink-0" />
-                            <span className="truncate max-w-[220px] sm:max-w-xs">{name}</span>
-                          </a>
+                {[
+                  { title: 'Документация (файлы)', items: docFiles, kind: 'docFile' as const },
+                  { title: 'Электросхема (файлы)', items: files, kind: 'schemeFile' as const },
+                ]
+                  .filter((group) => group.items.length > 0)
+                  .map((group) => (
+                    <div key={group.kind} className="space-y-1.5">
+                      <p className="text-xs font-medium text-gray-500">{group.title}</p>
+                      <div className="flex flex-wrap gap-2">
+                        {group.items.map((url, i) => {
+                          const name = getFileDisplayName(url, line.file_names, `Файл ${i + 1}`)
+                          return (
+                            <div
+                              key={url + i}
+                              className="flex items-center gap-1.5 px-3 py-2 text-sm bg-gray-50 text-gray-700 rounded-lg border border-gray-200/70 group"
+                            >
+                              <a
+                                href={url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="flex items-center gap-1.5 hover:text-blue-600 min-w-0"
+                              >
+                                <FileText className="w-4 h-4 text-gray-400 shrink-0" />
+                                <span className="truncate max-w-[220px] sm:max-w-xs">{name}</span>
+                              </a>
+                              {canModify && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemoveDocFile(url, group.kind)}
+                                  title="Удалить файл"
+                                  className="p-0.5 text-gray-400 hover:text-red-600 transition-colors"
+                                >
+                                  <X className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                            </div>
+                          )
+                        })}
+                      </div>
+                    </div>
+                  ))}
+
+                {docPhotos.length > 0 && (
+                  <div className="space-y-1.5">
+                    <p className="text-xs font-medium text-gray-500">Документация (фото)</p>
+                    <div className="flex flex-wrap gap-2">
+                      {docPhotos.map((url, i) => (
+                        <div key={url + i} className="relative group">
+                          <CachedImg
+                            src={url}
+                            alt={getFileDisplayName(url, line.file_names, `Документация фото ${i + 1}`)}
+                            loading="lazy"
+                            decoding="async"
+                            className="h-24 w-24 object-cover rounded-lg cursor-pointer hover:opacity-85 border border-gray-200"
+                            onClick={() => setViewImage(url)}
+                          />
                           {canModify && (
                             <button
                               type="button"
-                              onClick={() => handleRemoveDocFile(url)}
-                              title="Удалить файл"
-                              className="p-0.5 text-gray-400 hover:text-red-600 transition-colors"
+                              onClick={() => handleRemoveDocPhoto(url)}
+                              title="Удалить фото"
+                              className="absolute -top-1.5 -right-1.5 p-1 bg-red-500 text-white rounded-full sm:opacity-0 sm:group-hover:opacity-100 transition-opacity"
                             >
-                              <X className="w-3.5 h-3.5" />
+                              <X className="w-3 h-3" />
                             </button>
                           )}
                         </div>
-                      )
-                    })}
-                  </div>
-                )}
-
-                {docPhotos.length > 0 && (
-                  <div className="flex flex-wrap gap-2">
-                    {docPhotos.map((url, i) => (
-                      <div key={url + i} className="relative group">
-                        <CachedImg
-                          src={url}
-                          alt={getFileDisplayName(url, line.file_names, `Документация фото ${i + 1}`)}
-                          loading="lazy"
-                          decoding="async"
-                          className="h-24 w-24 object-cover rounded-lg cursor-pointer hover:opacity-85 border border-gray-200"
-                          onClick={() => setViewImage(url)}
-                        />
-                        {canModify && (
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveDocPhoto(url)}
-                            title="Удалить фото"
-                            className="absolute -top-1.5 -right-1.5 p-1 bg-red-500 text-white rounded-full sm:opacity-0 sm:group-hover:opacity-100 transition-opacity"
-                          >
-                            <X className="w-3 h-3" />
-                          </button>
-                        )}
-                      </div>
-                    ))}
+                      ))}
+                    </div>
                   </div>
                 )}
               </div>

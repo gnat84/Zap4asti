@@ -3,7 +3,7 @@ import { useAuth } from '@/hooks/useAuth'
 import { useCreateLine, useUpdateLine } from '@/hooks/useLines'
 import { useUnsavedClose } from '@/hooks/useUnsavedClose'
 import { uploadToStorage, type UploadProgressState } from '@/lib/storage'
-import { resolveFileUrls, resolvePanelPhotoUrls, resolveDocPhotoUrls, firstUrl } from '@/lib/utils'
+import { resolveFileUrls, resolvePanelPhotoUrls, resolveDocFileUrls, resolveDocPhotoUrls, firstUrl } from '@/lib/utils'
 import { FileUploadZone } from './FileUploadZone'
 import { UploadProgressBar } from './UploadProgressBar'
 import { CredentialsEditor, type Credential } from './CredentialsEditor'
@@ -25,6 +25,7 @@ export function LineForm({ workshopId, sectionId, onClose, initialData }: LineFo
   const [photoUrl, setPhotoUrl] = useState(initialData?.photo_url ?? '')
   const [manufacturerPhotoUrl, setManufacturerPhotoUrl] = useState(initialData?.manufacturer_photo_url ?? '')
   const [error, setError] = useState('')
+  const [docFileUrls, setDocFileUrls] = useState<string[]>(resolveDocFileUrls(initialData ?? {}))
   const [fileUrls, setFileUrls] = useState<string[]>(resolveFileUrls(initialData ?? {}))
   const [docPhotoUrls, setDocPhotoUrls] = useState<string[]>(resolveDocPhotoUrls(initialData ?? {}))
   const [fileNames, setFileNames] = useState<Record<string, string>>(initialData?.file_names ?? {})
@@ -45,6 +46,7 @@ export function LineForm({ workshopId, sectionId, onClose, initialData }: LineFo
       manufacturerLabel: initialData?.manufacturer_label ?? '',
       photoUrl: initialData?.photo_url ?? '',
       manufacturerPhotoUrl: initialData?.manufacturer_photo_url ?? '',
+      docFileUrls: resolveDocFileUrls(initialData ?? {}),
       fileUrls: resolveFileUrls(initialData ?? {}),
       docPhotoUrls: resolveDocPhotoUrls(initialData ?? {}),
       fileNames: initialData?.file_names ?? {},
@@ -62,6 +64,7 @@ export function LineForm({ workshopId, sectionId, onClose, initialData }: LineFo
       manufacturerLabel,
       photoUrl,
       manufacturerPhotoUrl,
+      docFileUrls,
       fileUrls,
       docPhotoUrls,
       fileNames,
@@ -127,6 +130,7 @@ export function LineForm({ workshopId, sectionId, onClose, initialData }: LineFo
       photo_urls: null as string[] | null,
       file_url: firstUrl(fileUrls),
       file_urls: fileUrls.length > 0 ? fileUrls : null,
+      doc_file_urls: docFileUrls,
       doc_photo_urls: docPhotoUrls,
       file_names: fileNames,
       manufacturer_label: manufacturerLabel || null,
@@ -246,10 +250,26 @@ export function LineForm({ workshopId, sectionId, onClose, initialData }: LineFo
             )}
           </div>
 
-          {/* Документация (файлы и фото) */}
+          {/* Документация (файлы, электросхема и фото) */}
           <div className="p-3 bg-gray-50/70 border border-gray-200 rounded-lg space-y-3">
             <FileUploadZone
               label="Документация (файлы)"
+              urls={docFileUrls}
+              onUrlsChange={setDocFileUrls}
+              fileNames={fileNames}
+              onFileUploaded={(url, fileName) =>
+                setFileNames((prev) => ({ ...prev, [url]: fileName }))
+              }
+              type="file"
+              multiple
+              disabled={uploading}
+              onUploadStart={() => setUploadCount(prev => prev + 1)}
+              onUploadEnd={() => setUploadCount(prev => prev - 1)}
+              onError={setError}
+              folder="lines"
+            />
+            <FileUploadZone
+              label="Электросхема (файлы)"
               urls={fileUrls}
               onUrlsChange={setFileUrls}
               fileNames={fileNames}

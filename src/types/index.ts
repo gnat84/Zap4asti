@@ -48,6 +48,7 @@ export interface Line {
   manufacturer_photo_url: string | null
   panel_photo_url: string | null
   panel_photo_urls: string[] | null
+  doc_file_urls?: string[] | null
   doc_photo_urls?: string[] | null
   file_names?: Record<string, string> | null
   credentials_enabled: boolean
