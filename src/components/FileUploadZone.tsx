@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { uploadToStorage, type UploadProgressState } from '@/lib/storage'
+import { getFileDisplayName } from '@/lib/utils'
 import { CachedImg } from './CachedImg'
 import { UploadProgressBar } from './UploadProgressBar'
 import { X, Upload, Camera, FileText } from 'lucide-react'
@@ -17,6 +18,8 @@ interface FileUploadZoneProps {
   onError?: (message: string) => void
   folder?: string
   showFileName?: boolean
+  fileNames?: Record<string, string> | null
+  onFileUploaded?: (url: string, fileName: string) => void
 }
 
 export function FileUploadZone({
@@ -32,6 +35,8 @@ export function FileUploadZone({
   onError,
   folder = 'photos',
   showFileName,
+  fileNames,
+  onFileUploaded,
 }: FileUploadZoneProps) {
   const galleryRef = useRef<HTMLInputElement>(null)
   const cameraRef = useRef<HTMLInputElement>(null)
@@ -62,6 +67,7 @@ export function FileUploadZone({
         })
         if (url) {
           currentUrls = [...currentUrls, url]
+          onFileUploaded?.(url, file.name)
           onUrlsChange(currentUrls)
         }
       }
@@ -161,9 +167,11 @@ export function FileUploadZone({
                   rel="noopener noreferrer"
                   className="text-sm text-blue-600 truncate flex-1"
                 >
-                  {showFileName
-                    ? url.split('/').pop()?.split('_').slice(1).join('_') || url.split('/').pop() || `Файл ${i + 1}`
-                    : url.split('/').pop() || `Файл ${i + 1}`}
+                  {fileNames?.[url]
+                    ? getFileDisplayName(url, fileNames, `Файл ${i + 1}`)
+                    : showFileName
+                      ? url.split('/').pop()?.split('_').slice(1).join('_') || url.split('/').pop() || `Файл ${i + 1}`
+                      : getFileDisplayName(url, fileNames, `Файл ${i + 1}`)}
                 </a>
                 <button
                   type="button"

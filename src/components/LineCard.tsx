@@ -1,11 +1,23 @@
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { ImageViewer } from './ImageViewer'
 import { CachedImg } from './CachedImg'
 import { AuditBlock } from './AuditBlock'
+import { UploadProgressBar } from './UploadProgressBar'
 import { useBackButtonHandler } from '@/hooks/useBackButton'
-import { resolvePhotoUrls, resolveFileUrls, resolvePanelPhotoUrls, formatDate } from '@/lib/utils'
-import { FileText, ChevronDown, ChevronUp, HardDrive, Copy, Check, ExternalLink } from 'lucide-react'
+import { useAuth } from '@/hooks/useAuth'
+import { useUpdateLine } from '@/hooks/useLines'
+import { uploadToStorage, type UploadProgressState } from '@/lib/storage'
+import {
+  resolvePhotoUrls,
+  resolveFileUrls,
+  resolvePanelPhotoUrls,
+  resolveDocPhotoUrls,
+  firstUrl,
+  getFileDisplayName,
+  formatDate,
+} from '@/lib/utils'
+import { FileText, ChevronDown, ChevronUp, HardDrive, Copy, Check, ExternalLink, Upload, Camera, X } from 'lucide-react'
 import type { Line, Part } from '@/types'
 
 interface LineCardProps {
@@ -16,8 +28,19 @@ interface LineCardProps {
 export function LineCard({ line, parts = [] }: LineCardProps) {
   const [viewImage, setViewImage] = useState<string | null>(null)
   const [showAllPanelPhotos, setShowAllPanelPhotos] = useState(false)
+  const [showDocs, setShowDocs] = useState(false)
   const [showImagesList, setShowImagesList] = useState(false)
   const [copiedKey, setCopiedKey] = useState<string | null>(null)
+  const [docUploadProgress, setDocUploadProgress] = useState<UploadProgressState | null>(null)
+  const [docError, setDocError] = useState('')
+
+  const docFileInputRef = useRef<HTMLInputElement>(null)
+  const docGalleryInputRef = useRef<HTMLInputElement>(null)
+  const docCameraInputRef = useRef<HTMLInputElement>(null)
+
+  const { user, canModifyInWorkshop } = useAuth()
+  const updateLine = useUpdateLine()
+  const canModify = canModifyInWorkshop(line.workshop_id)
 
   useBackButtonHandler(Boolean(viewImage), () => setViewImage(null))
 
@@ -60,9 +83,98 @@ export function LineCard({ line, parts = [] }: LineCardProps) {
 
   const photos = resolvePhotoUrls(line)
   const files = resolveFileUrls(line)
+  const docPhotos = resolveDocPhotoUrls(line)
   const panelPhotos = resolvePanelPhotoUrls(line)
   const credentials = line.credentials || []
   const visiblePanelPhotos = showAllPanelPhotos ? panelPhotos : panelPhotos.slice(0, 3)
+  const totalDocsCount = files.length + docPhotos.length
+
+  const handleQuickDocUpload = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+    kind: 'file' | 'photo'
+  ) => {
+    const selected = e.target.files
+    if (!selected || selected.length === 0) return
+    const list = Array.from(selected)
+    setDocError('')
+    try {
+      const uploadedUrls: string[] = []
+      const newNames: Record<string, string> = {}
+      for (let i = 0; i < list.length; i++) {
+        const file = list[i]
+        setDocUploadProgress({
+          fileName: file.name,
+          currentIndex: i + 1,
+          totalFiles: list.length,
+          percent: 0,
+        })
+        const url = await uploadToStorage(file, 'lines', 'parts-files', (percent) => {
+          setDocUploadProgress({
+            fileName: file.name,
+            currentIndex: i + 1,
+            totalFiles: list.length,
+            percent,
+          })
+        })
+        if (url) {
+          uploadedUrls.push(url)
+          newNames[url] = file.name
+        }
+      }
+      if (uploadedUrls.length > 0) {
+        if (kind === 'file') {
+          const nextFiles = [...files, ...uploadedUrls]
+          await updateLine.mutateAsync({
+            id: line.id,
+            file_url: firstUrl(nextFiles),
+            file_urls: nextFiles,
+            file_names: { ...(line.file_names ?? {}), ...newNames },
+            updated_by: user?.id || null,
+          })
+        } else {
+          const nextDocPhotos = [...docPhotos, ...uploadedUrls]
+          await updateLine.mutateAsync({
+            id: line.id,
+            doc_photo_urls: nextDocPhotos,
+            file_names: { ...(line.file_names ?? {}), ...newNames },
+            updated_by: user?.id || null,
+          })
+        }
+      }
+    } catch (err) {
+      setDocError(err instanceof Error ? err.message : 'Ошибка загрузки')
+    } finally {
+      setDocUploadProgress(null)
+      if (e.target) e.target.value = ''
+    }
+  }
+
+  const handleRemoveDocFile = (url: string) => {
+    if (!confirm('Удалить файл из документации?')) return
+    const nextFiles = files.filter((u) => u !== url)
+    const nextNames = { ...(line.file_names ?? {}) }
+    delete nextNames[url]
+    updateLine.mutate({
+      id: line.id,
+      file_url: firstUrl(nextFiles),
+      file_urls: nextFiles.length > 0 ? nextFiles : null,
+      file_names: nextNames,
+      updated_by: user?.id || null,
+    })
+  }
+
+  const handleRemoveDocPhoto = (url: string) => {
+    if (!confirm('Удалить фото из документации?')) return
+    const nextPhotos = docPhotos.filter((u) => u !== url)
+    const nextNames = { ...(line.file_names ?? {}) }
+    delete nextNames[url]
+    updateLine.mutate({
+      id: line.id,
+      doc_photo_urls: nextPhotos,
+      file_names: nextNames,
+      updated_by: user?.id || null,
+    })
+  }
 
   return (
     <>
@@ -109,26 +221,155 @@ export function LineCard({ line, parts = [] }: LineCardProps) {
           </div>
         </div>
 
-        {files.length > 0 && (
+        {(totalDocsCount > 0 || canModify) && (
           <div className="mt-4 pt-4 border-t border-gray-100">
-            <h3 className="text-sm font-medium text-gray-500 mb-2">Электрическая схема</h3>
-            <div className="flex flex-wrap gap-2">
-              {files.map((url, i) => {
-                const name = url.split('/').pop() || `Файл ${i + 1}`
-                return (
-                  <a
-                    key={i}
-                    href={url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex items-center gap-1.5 px-3 py-2 text-sm bg-gray-50 text-gray-700 rounded-lg hover:bg-gray-100"
-                  >
-                    <FileText className="w-4 h-4 text-gray-400" />
-                    {name}
-                  </a>
-                )
-              })}
-            </div>
+            <button
+              type="button"
+              onClick={() => setShowDocs((prev) => !prev)}
+              className="flex items-center justify-between w-full text-left py-1 text-sm font-medium text-gray-700 hover:text-gray-900"
+            >
+              <span className="flex items-center gap-2">
+                <FileText className="w-4 h-4 text-blue-600" />
+                <span>Документация ({totalDocsCount})</span>
+              </span>
+              {showDocs ? (
+                <ChevronUp className="w-4 h-4 shrink-0" />
+              ) : (
+                <ChevronDown className="w-4 h-4 shrink-0" />
+              )}
+            </button>
+
+            {showDocs && (
+              <div className="mt-3 space-y-3">
+                {canModify && (
+                  <div className="space-y-2">
+                    <input
+                      ref={docFileInputRef}
+                      type="file"
+                      multiple
+                      onChange={(e) => handleQuickDocUpload(e, 'file')}
+                      className="sr-only"
+                    />
+                    <input
+                      ref={docGalleryInputRef}
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      onChange={(e) => handleQuickDocUpload(e, 'photo')}
+                      className="sr-only"
+                    />
+                    <input
+                      ref={docCameraInputRef}
+                      type="file"
+                      accept="image/*"
+                      capture="environment"
+                      onChange={(e) => handleQuickDocUpload(e, 'photo')}
+                      className="sr-only"
+                    />
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        disabled={Boolean(docUploadProgress) || updateLine.isPending}
+                        onClick={() => docFileInputRef.current?.click()}
+                        className="flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50"
+                      >
+                        <Upload className="w-4 h-4" />
+                        Добавить файл
+                      </button>
+                      <button
+                        type="button"
+                        disabled={Boolean(docUploadProgress) || updateLine.isPending}
+                        onClick={() => docGalleryInputRef.current?.click()}
+                        className="flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50"
+                      >
+                        <Upload className="w-4 h-4" />
+                        Фото (галерея)
+                      </button>
+                      <button
+                        type="button"
+                        disabled={Boolean(docUploadProgress) || updateLine.isPending}
+                        onClick={() => docCameraInputRef.current?.click()}
+                        className="flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50"
+                      >
+                        <Camera className="w-4 h-4" />
+                        Камера
+                      </button>
+                    </div>
+                    <UploadProgressBar progress={docUploadProgress} />
+                    {docError && (
+                      <div className="p-2 bg-red-50 border border-red-200 rounded text-xs text-red-700">
+                        {docError}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {totalDocsCount === 0 && (
+                  <p className="text-sm text-gray-400">Файлы и фото документации пока не добавлены</p>
+                )}
+
+                {files.length > 0 && (
+                  <div className="flex flex-wrap gap-2">
+                    {files.map((url, i) => {
+                      const name = getFileDisplayName(url, line.file_names, `Файл ${i + 1}`)
+                      return (
+                        <div
+                          key={url + i}
+                          className="flex items-center gap-1.5 px-3 py-2 text-sm bg-gray-50 text-gray-700 rounded-lg border border-gray-200/70 group"
+                        >
+                          <a
+                            href={url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="flex items-center gap-1.5 hover:text-blue-600 min-w-0"
+                          >
+                            <FileText className="w-4 h-4 text-gray-400 shrink-0" />
+                            <span className="truncate max-w-[220px] sm:max-w-xs">{name}</span>
+                          </a>
+                          {canModify && (
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveDocFile(url)}
+                              title="Удалить файл"
+                              className="p-0.5 text-gray-400 hover:text-red-600 transition-colors"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      )
+                    })}
+                  </div>
+                )}
+
+                {docPhotos.length > 0 && (
+                  <div className="flex flex-wrap gap-2">
+                    {docPhotos.map((url, i) => (
+                      <div key={url + i} className="relative group">
+                        <CachedImg
+                          src={url}
+                          alt={getFileDisplayName(url, line.file_names, `Документация фото ${i + 1}`)}
+                          loading="lazy"
+                          decoding="async"
+                          className="h-24 w-24 object-cover rounded-lg cursor-pointer hover:opacity-85 border border-gray-200"
+                          onClick={() => setViewImage(url)}
+                        />
+                        {canModify && (
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveDocPhoto(url)}
+                            title="Удалить фото"
+                            className="absolute -top-1.5 -right-1.5 p-1 bg-red-500 text-white rounded-full sm:opacity-0 sm:group-hover:opacity-100 transition-opacity"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
 

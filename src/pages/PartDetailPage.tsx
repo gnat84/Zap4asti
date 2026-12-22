@@ -5,7 +5,7 @@ import { usePart, useUpdatePart, useDeletePart } from '@/hooks/useParts'
 import { useLine } from '@/hooks/useLines'
 import { useWorkshop } from '@/hooks/useWorkshops'
 import { useSection } from '@/hooks/useSections'
-import { resolvePhotoUrls, resolveFileUrls, firstUrl, formatDate } from '@/lib/utils'
+import { resolvePhotoUrls, resolveFileUrls, firstUrl, formatDate, getFileDisplayName } from '@/lib/utils'
 import { useBatteryThresholds } from '@/hooks/useBatterySettings'
 import { useGoogleSheetStock } from '@/hooks/useGoogleSheetStock'
 import { lookupQuantityByInventoryNumber } from '@/lib/googleSheets'
@@ -105,10 +105,13 @@ export function PartDetailPage() {
   const handleDeleteFile = (url: string) => {
     if (!part) return
     const urls = resolveFileUrls(part).filter(u => u !== url)
+    const nextNames = { ...(part.file_names ?? {}) }
+    delete nextNames[url]
     updatePart.mutate({
       id: part.id,
       file_url: firstUrl(urls),
       file_urls: urls.length > 0 ? urls : null,
+      file_names: nextNames,
     })
   }
 
@@ -523,7 +526,7 @@ export function PartDetailPage() {
               <h3 className="text-sm font-medium text-gray-500 mb-2">Файлы</h3>
               <div className="space-y-1">
                 {files.map((url, i) => {
-                  const fileName = url.split('/').pop()?.split('_').slice(1).join('_') || url.split('/').pop() || `Файл ${i + 1}`
+                  const fileName = getFileDisplayName(url, part.file_names, `Файл ${i + 1}`)
                   return (
                     <div key={i} className="flex items-center gap-2 p-2 bg-gray-50 rounded-lg group">
                       <FileText className="w-4 h-4 text-gray-400 shrink-0" />

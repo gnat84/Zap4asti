@@ -1,100 +1,44 @@
 import { useState, useMemo } from 'react'
 import { Link } from 'react-router-dom'
-import { useAllImagesParts, type ImagePartWithLocation } from '@/hooks/useParts'
+import { useAllImagesParts } from '@/hooks/useParts'
 import { Breadcrumb } from '@/components/Breadcrumb'
 import { formatDate } from '@/lib/utils'
-import { HardDrive, Search, Copy, Check, ExternalLink, Factory } from 'lucide-react'
+import { groupImagePartsByLocation } from '@/lib/imagesGrouping'
+import {
+  HardDrive,
+  Search,
+  Copy,
+  Check,
+  ExternalLink,
+  Factory,
+  FolderOpen,
+  Layers,
+  ChevronDown,
+  ChevronRight,
+} from 'lucide-react'
 
-interface GroupedLine {
-  lineId: string
-  lineName: string
-  sectionName?: string
-  items: Array<{
-    part: ImagePartWithLocation
-    imageName?: string | null
-    path: string
-    createdAt: string | null
-  }>
-}
-
-interface GroupedWorkshop {
-  workshopId: string
-  workshopName: string
-  lines: GroupedLine[]
+function toggleSetKey(set: Set<string>, key: string): Set<string> {
+  const next = new Set(set)
+  if (next.has(key)) next.delete(key)
+  else next.add(key)
+  return next
 }
 
 export function ImagesPage() {
   const { data: imageParts = [], isLoading } = useAllImagesParts()
   const [search, setSearch] = useState('')
   const [copiedKey, setCopiedKey] = useState<string | null>(null)
+  const [expandedWorkshops, setExpandedWorkshops] = useState<Set<string>>(() => new Set())
+  const [expandedSections, setExpandedSections] = useState<Set<string>>(() => new Set())
+  const [expandedLines, setExpandedLines] = useState<Set<string>>(() => new Set())
 
-  const groupedWorkshops = useMemo(() => {
-    const q = search.trim().toLowerCase()
-    const wsMap = new Map<string, GroupedWorkshop>()
-
-    for (const part of imageParts) {
-      const images = (part.images ?? []).filter((img) => img.path && img.path.trim() !== '')
-      if (images.length === 0) continue
-
-      for (const img of images) {
-        if (q) {
-          const hay = [
-            part.workshop_name ?? '',
-            part.section_name ?? '',
-            part.line_name ?? '',
-            part.name,
-            part.model ?? '',
-            img.name ?? '',
-            img.path,
-          ]
-            .join(' ')
-            .toLowerCase()
-          if (!hay.includes(q)) continue
-        }
-
-        const wsId = part.workshop_id
-        let wsGroup = wsMap.get(wsId)
-        if (!wsGroup) {
-          wsGroup = {
-            workshopId: wsId,
-            workshopName: part.workshop_name || 'Цех',
-            lines: [],
-          }
-          wsMap.set(wsId, wsGroup)
-        }
-
-        let lineGroup = wsGroup.lines.find((l) => l.lineId === part.line_id)
-        if (!lineGroup) {
-          lineGroup = {
-            lineId: part.line_id,
-            lineName: part.line_name || 'Линия',
-            sectionName: part.section_name,
-            items: [],
-          }
-          wsGroup.lines.push(lineGroup)
-        }
-
-        lineGroup.items.push({
-          part,
-          imageName: img.name,
-          path: img.path,
-          createdAt: img.created_at,
-        })
-      }
-    }
-
-    const result = Array.from(wsMap.values())
-    result.sort((a, b) => a.workshopName.localeCompare(b.workshopName, 'ru'))
-    result.forEach((ws) => {
-      ws.lines.sort((a, b) => a.lineName.localeCompare(b.lineName, 'ru'))
-    })
-    return result
-  }, [imageParts, search])
-
-  const totalImagesCount = groupedWorkshops.reduce(
-    (sum, ws) => sum + ws.lines.reduce((lSum, ln) => lSum + ln.items.length, 0),
-    0
+  const groupedWorkshops = useMemo(
+    () => groupImagePartsByLocation(imageParts, search),
+    [imageParts, search]
   )
+
+  const totalImagesCount = groupedWorkshops.reduce((sum, ws) => sum + ws.totalCount, 0)
+  const isSearchActive = search.trim().length > 0
 
   const handleCopy = async (key: string, text: string) => {
     try {
@@ -116,7 +60,7 @@ export function ImagesPage() {
             Образы ({totalImagesCount})
           </h2>
           <p className="text-xs text-gray-500 mt-1">
-            Полный реестр образов и резервных копий с разбивкой по цехам и линиям
+            Полный реестр образов и резервных копий по цехам, участкам и линиям
           </p>
         </div>
 
@@ -126,7 +70,7 @@ export function ImagesPage() {
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Поиск по цеху, линии, пути..."
+            placeholder="Поиск по цеху, участку, линии, пути..."
             className="w-full pl-9 pr-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
           />
         </div>
@@ -142,110 +86,196 @@ export function ImagesPage() {
           </p>
         </div>
       ) : (
-        <div className="space-y-6">
-          {groupedWorkshops.map((ws) => (
-            <div key={ws.workshopId} className="bg-white border border-gray-200 rounded-xl overflow-hidden">
-              <div className="px-4 py-3 bg-gray-50 border-b border-gray-200 flex items-center gap-2">
-                <Factory className="w-4 h-4 text-blue-600 shrink-0" />
-                <Link
-                  to={`/workshop/${ws.workshopId}`}
-                  className="font-semibold text-gray-900 hover:text-blue-600"
-                >
-                  {ws.workshopName}
-                </Link>
-              </div>
+        <div className="space-y-3">
+          {groupedWorkshops.map((ws) => {
+            const wsExpanded = isSearchActive || expandedWorkshops.has(ws.workshopId)
+            return (
+              <div key={ws.workshopId} className="bg-white border border-gray-200 rounded-xl overflow-hidden">
+                <div className="px-4 py-3 bg-gray-50 flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setExpandedWorkshops((prev) => toggleSetKey(prev, ws.workshopId))}
+                    className="flex items-center gap-2 min-w-0 flex-1 text-left"
+                  >
+                    {wsExpanded ? (
+                      <ChevronDown className="w-4 h-4 text-gray-500 shrink-0" />
+                    ) : (
+                      <ChevronRight className="w-4 h-4 text-gray-500 shrink-0" />
+                    )}
+                    <Factory className="w-4 h-4 text-blue-600 shrink-0" />
+                    <span className="font-semibold text-gray-900 truncate">{ws.workshopName}</span>
+                    <span className="text-xs px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 font-medium shrink-0">
+                      {ws.totalCount}
+                    </span>
+                  </button>
+                  <Link
+                    to={`/workshop/${ws.workshopId}`}
+                    className="text-xs text-blue-600 hover:underline shrink-0"
+                  >
+                    Открыть цех
+                  </Link>
+                </div>
 
-              <div className="divide-y divide-gray-100">
-                {ws.lines.map((line) => (
-                  <div key={line.lineId} className="p-4">
-                    <div className="flex flex-wrap items-center gap-2 mb-2.5">
-                      {line.sectionName && (
-                        <span className="text-xs px-2 py-0.5 bg-indigo-50 text-indigo-700 rounded-full">
-                          {line.sectionName}
-                        </span>
-                      )}
-                      <Link
-                        to={`/line/${line.lineId}`}
-                        className="text-sm font-semibold text-blue-700 hover:underline"
-                      >
-                        {line.lineName}
-                      </Link>
-                      <span className="text-xs text-gray-400">({line.items.length})</span>
-                    </div>
-
-                    <div className="space-y-2">
-                      {line.items.map((item, idx) => {
-                        const rowKey = `${item.part.id}-${idx}`
-                        const isHttp = /^https?:\/\//i.test(item.path.trim())
-                        return (
-                          <div
-                            key={rowKey}
-                            className="p-3 bg-gray-50 border border-gray-200 rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-2"
-                          >
-                            <div className="min-w-0 flex-1 space-y-1">
-                              <div className="flex flex-wrap items-center gap-2">
-                                <Link
-                                  to={`/part/${item.part.id}`}
-                                  className="text-sm font-medium text-gray-900 hover:text-blue-600"
-                                >
-                                  {item.part.name}
-                                  {item.part.model ? ` (${item.part.model})` : ''}
-                                </Link>
-                                {item.imageName && (
-                                  <span className="text-xs px-2 py-0.5 bg-indigo-100 text-indigo-800 rounded">
-                                    {item.imageName}
-                                  </span>
-                                )}
-                                {item.createdAt && (
-                                  <span className="text-xs text-gray-500">
-                                    от {formatDate(item.createdAt)}
-                                  </span>
-                                )}
-                              </div>
-                              <div className="text-xs font-mono text-gray-700 break-all bg-white px-2.5 py-1.5 rounded border border-gray-200">
-                                {item.path}
-                              </div>
-                            </div>
-
-                            <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-center">
-                              <button
-                                type="button"
-                                onClick={() => handleCopy(rowKey, item.path)}
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 border border-gray-300 bg-white rounded-lg hover:bg-gray-100 text-xs font-medium text-gray-700"
-                              >
-                                {copiedKey === rowKey ? (
-                                  <>
-                                    <Check className="w-3.5 h-3.5 text-green-600" />
-                                    <span className="text-green-700">Скопировано</span>
-                                  </>
-                                ) : (
-                                  <>
-                                    <Copy className="w-3.5 h-3.5" />
-                                    <span>Копировать</span>
-                                  </>
-                                )}
-                              </button>
-                              {isHttp && (
-                                <a
-                                  href={item.path}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="p-1.5 border border-gray-300 bg-white rounded-lg hover:bg-gray-100 text-blue-600"
-                                  title="Открыть ссылку"
-                                >
-                                  <ExternalLink className="w-3.5 h-3.5" />
-                                </a>
+                {wsExpanded && (
+                  <div className="border-t border-gray-200 divide-y divide-gray-100">
+                    {ws.sections.map((sec) => {
+                      const secExpanded = isSearchActive || expandedSections.has(sec.sectionKey)
+                      return (
+                        <div key={sec.sectionKey} className="bg-white">
+                          <div className="px-4 py-2.5 pl-7 bg-gray-50/50 flex items-center justify-between gap-2">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setExpandedSections((prev) => toggleSetKey(prev, sec.sectionKey))
+                              }
+                              className="flex items-center gap-2 min-w-0 flex-1 text-left"
+                            >
+                              {secExpanded ? (
+                                <ChevronDown className="w-4 h-4 text-gray-500 shrink-0" />
+                              ) : (
+                                <ChevronRight className="w-4 h-4 text-gray-500 shrink-0" />
                               )}
-                            </div>
+                              <FolderOpen className="w-4 h-4 text-amber-600 shrink-0" />
+                              <span
+                                className={`text-sm font-medium truncate ${
+                                  sec.isNoSection ? 'text-gray-600 italic' : 'text-gray-800'
+                                }`}
+                              >
+                                {sec.sectionName}
+                              </span>
+                              <span className="text-xs px-2 py-0.5 rounded-full bg-gray-200 text-gray-700 font-medium shrink-0">
+                                {sec.totalCount}
+                              </span>
+                            </button>
+                            {sec.sectionId && (
+                              <Link
+                                to={`/section/${sec.sectionId}`}
+                                className="text-xs text-blue-600 hover:underline shrink-0"
+                              >
+                                Открыть участок
+                              </Link>
+                            )}
                           </div>
-                        )
-                      })}
-                    </div>
+
+                          {secExpanded && (
+                            <div className="border-t border-gray-100 divide-y divide-gray-100">
+                              {sec.lines.map((line) => {
+                                const lineKey = `${sec.sectionKey}::${line.lineId}`
+                                const lineExpanded = isSearchActive || expandedLines.has(lineKey)
+                                return (
+                                  <div key={lineKey}>
+                                    <div className="px-4 py-2.5 pl-11 flex items-center justify-between gap-2 hover:bg-gray-50/60">
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setExpandedLines((prev) => toggleSetKey(prev, lineKey))
+                                        }
+                                        className="flex items-center gap-2 min-w-0 flex-1 text-left"
+                                      >
+                                        {lineExpanded ? (
+                                          <ChevronDown className="w-4 h-4 text-gray-500 shrink-0" />
+                                        ) : (
+                                          <ChevronRight className="w-4 h-4 text-gray-500 shrink-0" />
+                                        )}
+                                        <Layers className="w-4 h-4 text-indigo-600 shrink-0" />
+                                        <span className="text-sm font-semibold text-gray-800 truncate">
+                                          {line.lineName}
+                                        </span>
+                                        <span className="text-xs px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 font-medium shrink-0">
+                                          {line.totalCount}
+                                        </span>
+                                      </button>
+                                      <Link
+                                        to={`/line/${line.lineId}`}
+                                        className="text-xs text-blue-600 hover:underline shrink-0"
+                                      >
+                                        Открыть линию
+                                      </Link>
+                                    </div>
+
+                                    {lineExpanded && (
+                                      <div className="px-4 pb-3 pl-14 space-y-2">
+                                        {line.items.map((item, idx) => {
+                                          const rowKey = `${item.part.id}-${idx}`
+                                          const isHttp = /^https?:\/\//i.test(item.path.trim())
+                                          return (
+                                            <div
+                                              key={rowKey}
+                                              className="p-3 bg-gray-50 border border-gray-200 rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                                            >
+                                              <div className="min-w-0 flex-1 space-y-1">
+                                                <div className="flex flex-wrap items-center gap-2">
+                                                  <Link
+                                                    to={`/part/${item.part.id}`}
+                                                    className="text-sm font-medium text-gray-900 hover:text-blue-600"
+                                                  >
+                                                    {item.part.name}
+                                                    {item.part.model ? ` (${item.part.model})` : ''}
+                                                  </Link>
+                                                  {item.imageName && (
+                                                    <span className="text-xs px-2 py-0.5 bg-indigo-100 text-indigo-800 rounded">
+                                                      {item.imageName}
+                                                    </span>
+                                                  )}
+                                                  {item.createdAt && (
+                                                    <span className="text-xs text-gray-500">
+                                                      от {formatDate(item.createdAt)}
+                                                    </span>
+                                                  )}
+                                                </div>
+                                                <div className="text-xs font-mono text-gray-700 break-all bg-white px-2.5 py-1.5 rounded border border-gray-200">
+                                                  {item.path}
+                                                </div>
+                                              </div>
+
+                                              <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-center">
+                                                <button
+                                                  type="button"
+                                                  onClick={() => handleCopy(rowKey, item.path)}
+                                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 border border-gray-300 bg-white rounded-lg hover:bg-gray-100 text-xs font-medium text-gray-700"
+                                                >
+                                                  {copiedKey === rowKey ? (
+                                                    <>
+                                                      <Check className="w-3.5 h-3.5 text-green-600" />
+                                                      <span className="text-green-700">Скопировано</span>
+                                                    </>
+                                                  ) : (
+                                                    <>
+                                                      <Copy className="w-3.5 h-3.5" />
+                                                      <span>Копировать</span>
+                                                    </>
+                                                  )}
+                                                </button>
+                                                {isHttp && (
+                                                  <a
+                                                    href={item.path}
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    className="p-1.5 border border-gray-300 bg-white rounded-lg hover:bg-gray-100 text-blue-600"
+                                                    title="Открыть ссылку"
+                                                  >
+                                                    <ExternalLink className="w-3.5 h-3.5" />
+                                                  </a>
+                                                )}
+                                              </div>
+                                            </div>
+                                          )
+                                        })}
+                                      </div>
+                                    )}
+                                  </div>
+                                )
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      )
+                    })}
                   </div>
-                ))}
+                )}
               </div>
-            </div>
-          ))}
+            )
+          })}
         </div>
       )}
     </div>

@@ -6,6 +6,7 @@ import type { UpsPartWithLocation } from '@/lib/batteries'
 
 export interface ImagePartWithLocation extends Part {
   workshop_name?: string
+  section_id?: string | null
   section_name?: string
   line_name?: string
 }
@@ -45,11 +46,12 @@ export function useAllImagesParts() {
         .map((row) => {
           const typed = row as Part & {
             workshops?: { name?: string } | null
-            lines?: { name?: string; sections?: { name?: string } | null } | null
+            lines?: { name?: string; section_id?: string | null; sections?: { name?: string } | null } | null
           }
           return {
             ...typed,
             workshop_name: typed.workshops?.name,
+            section_id: typed.lines?.section_id ?? null,
             section_name: typed.lines?.sections?.name,
             line_name: typed.lines?.name,
           } as ImagePartWithLocation

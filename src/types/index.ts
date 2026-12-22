@@ -48,6 +48,8 @@ export interface Line {
   manufacturer_photo_url: string | null
   panel_photo_url: string | null
   panel_photo_urls: string[] | null
+  doc_photo_urls?: string[] | null
+  file_names?: Record<string, string> | null
   credentials_enabled: boolean
   credentials: Array<{ name: string; login: string; password: string }> | null
   created_by: string | null
@@ -97,6 +99,7 @@ export interface Part {
   photo_urls: string[] | null
   file_url: string | null
   file_urls: string[] | null
+  file_names?: Record<string, string> | null
   link: string | null
   in_stock: boolean
   inventory_number: string | null

@@ -10,7 +10,7 @@ import {
   syncBatteryMeasurements,
   syncBatteryReplacements,
 } from '@/lib/batteries'
-import { resolvePhotoUrls, resolveFileUrls, firstUrl, createEmptyPartImage } from '@/lib/utils'
+import { resolvePhotoUrls, resolveFileUrls, firstUrl, createEmptyPartImage, getFileDisplayName } from '@/lib/utils'
 import { CachedImg } from './CachedImg'
 import { AutocompleteInput } from './AutocompleteInput'
 import { UpsFieldsSection } from './UpsFieldsSection'
@@ -68,6 +68,7 @@ export function PartForm({ workshopId, lineId, onClose, initialData }: PartFormP
   )
   const [photoUrls, setPhotoUrls] = useState<string[]>(resolvePhotoUrls(initialData ?? {}))
   const [fileUrls, setFileUrls] = useState<string[]>(resolveFileUrls(initialData ?? {}))
+  const [fileNames, setFileNames] = useState<Record<string, string>>(initialData?.file_names ?? {})
   const [error, setError] = useState('')
   const [uploading, setUploading] = useState(false)
   const [photoProgress, setPhotoProgress] = useState<UploadProgressState | null>(null)
@@ -104,6 +105,7 @@ export function PartForm({ workshopId, lineId, onClose, initialData }: PartFormP
       partImages: initialData?.images ? initialData.images.map((item) => ({ ...item })) : [],
       photoUrls: resolvePhotoUrls(initialData ?? {}),
       fileUrls: resolveFileUrls(initialData ?? {}),
+      fileNames: initialData?.file_names ?? {},
     })
   )
   const isDirty =
@@ -128,6 +130,7 @@ export function PartForm({ workshopId, lineId, onClose, initialData }: PartFormP
       partImages,
       photoUrls,
       fileUrls,
+      fileNames,
     }) !== initialSnapshotRef.current
   const requestClose = useUnsavedClose(isDirty, onClose)
 
@@ -138,7 +141,7 @@ export function PartForm({ workshopId, lineId, onClose, initialData }: PartFormP
     files: File[],
     folder: string,
     setProgress: (state: UploadProgressState | null) => void,
-    onUrl: (url: string) => void
+    onUrl: (url: string, fileName: string) => void
   ) => {
     setUploading(true)
     try {
@@ -158,7 +161,7 @@ export function PartForm({ workshopId, lineId, onClose, initialData }: PartFormP
             percent,
           })
         })
-        if (url) onUrl(url)
+        if (url) onUrl(url, file.name)
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Ошибка загрузки')
@@ -189,8 +192,9 @@ export function PartForm({ workshopId, lineId, onClose, initialData }: PartFormP
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files
     if (!files || files.length === 0) return
-    await uploadBatchWithProgress(Array.from(files), 'files', setFileProgress, (url) => {
+    await uploadBatchWithProgress(Array.from(files), 'files', setFileProgress, (url, originalName) => {
       setFileUrls((prev) => [...prev, url])
+      setFileNames((prev) => ({ ...prev, [url]: originalName }))
     })
     if (fileRef.current) fileRef.current.value = ''
   }
@@ -200,7 +204,15 @@ export function PartForm({ workshopId, lineId, onClose, initialData }: PartFormP
   }
 
   const removeFile = (index: number) => {
+    const targetUrl = fileUrls[index]
     setFileUrls(prev => prev.filter((_, i) => i !== index))
+    if (targetUrl) {
+      setFileNames(prev => {
+        const next = { ...prev }
+        delete next[targetUrl]
+        return next
+      })
+    }
   }
 
   const handleBatteryCountChange = (raw: string) => {
@@ -272,6 +284,7 @@ export function PartForm({ workshopId, lineId, onClose, initialData }: PartFormP
       photo_urls: photoUrls.length > 0 ? photoUrls : null,
       file_url: firstUrl(fileUrls),
       file_urls: fileUrls.length > 0 ? fileUrls : null,
+      file_names: fileNames,
       link: link || null,
       in_stock: inStock,
       inventory_number: inStock ? (inventoryNumber || null) : null,
@@ -523,7 +536,7 @@ export function PartForm({ workshopId, lineId, onClose, initialData }: PartFormP
             {fileUrls.length > 0 && (
               <div className="mt-2 space-y-1">
                 {fileUrls.map((url, i) => {
-                  const fileName = url.split('/').pop()?.split('_').slice(1).join('_') || url.split('/').pop() || `Файл ${i + 1}`
+                  const fileName = getFileDisplayName(url, fileNames, `Файл ${i + 1}`)
                   return (
                     <div key={i} className="flex items-center gap-2 p-2 bg-gray-50 rounded-lg group">
                       <FileText className="w-4 h-4 text-gray-400 shrink-0" />

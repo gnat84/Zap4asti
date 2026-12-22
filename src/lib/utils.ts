@@ -14,6 +14,7 @@ interface UrlFields {
   file_urls?: string[] | null
   panel_photo_url?: string | null
   panel_photo_urls?: string[] | null
+  doc_photo_urls?: string[] | null
 }
 
 export function resolvePhotoUrls(entity: UrlFields): string[] {
@@ -32,6 +33,27 @@ export function resolvePanelPhotoUrls(entity: UrlFields): string[] {
   if (entity.panel_photo_urls && entity.panel_photo_urls.length > 0) return entity.panel_photo_urls
   if (entity.panel_photo_url) return [entity.panel_photo_url]
   return []
+}
+
+export function resolveDocPhotoUrls(entity: UrlFields): string[] {
+  if (entity.doc_photo_urls && entity.doc_photo_urls.length > 0) return entity.doc_photo_urls
+  return []
+}
+
+export function getFileDisplayName(
+  url: string,
+  fileNames?: Record<string, string> | null,
+  fallback = 'Файл'
+): string {
+  const stored = fileNames?.[url]
+  if (stored && stored.trim() !== '') return stored
+  const raw = url.split('?')[0].split('/').pop()
+  if (!raw) return fallback
+  try {
+    return decodeURIComponent(raw)
+  } catch {
+    return raw
+  }
 }
 
 export function firstUrl(urls: string[]): string | null {

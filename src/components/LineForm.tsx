@@ -3,7 +3,7 @@ import { useAuth } from '@/hooks/useAuth'
 import { useCreateLine, useUpdateLine } from '@/hooks/useLines'
 import { useUnsavedClose } from '@/hooks/useUnsavedClose'
 import { uploadToStorage, type UploadProgressState } from '@/lib/storage'
-import { resolveFileUrls, resolvePanelPhotoUrls, firstUrl } from '@/lib/utils'
+import { resolveFileUrls, resolvePanelPhotoUrls, resolveDocPhotoUrls, firstUrl } from '@/lib/utils'
 import { FileUploadZone } from './FileUploadZone'
 import { UploadProgressBar } from './UploadProgressBar'
 import { CredentialsEditor, type Credential } from './CredentialsEditor'
@@ -26,6 +26,8 @@ export function LineForm({ workshopId, sectionId, onClose, initialData }: LineFo
   const [manufacturerPhotoUrl, setManufacturerPhotoUrl] = useState(initialData?.manufacturer_photo_url ?? '')
   const [error, setError] = useState('')
   const [fileUrls, setFileUrls] = useState<string[]>(resolveFileUrls(initialData ?? {}))
+  const [docPhotoUrls, setDocPhotoUrls] = useState<string[]>(resolveDocPhotoUrls(initialData ?? {}))
+  const [fileNames, setFileNames] = useState<Record<string, string>>(initialData?.file_names ?? {})
   const [showPanelUpload, setShowPanelUpload] = useState(resolvePanelPhotoUrls(initialData ?? {}).length > 0)
   const [panelPhotoUrls, setPanelPhotoUrls] = useState<string[]>(resolvePanelPhotoUrls(initialData ?? {}))
   const [credentialsEnabled, setCredentialsEnabled] = useState(initialData?.credentials_enabled ?? false)
@@ -44,6 +46,8 @@ export function LineForm({ workshopId, sectionId, onClose, initialData }: LineFo
       photoUrl: initialData?.photo_url ?? '',
       manufacturerPhotoUrl: initialData?.manufacturer_photo_url ?? '',
       fileUrls: resolveFileUrls(initialData ?? {}),
+      docPhotoUrls: resolveDocPhotoUrls(initialData ?? {}),
+      fileNames: initialData?.file_names ?? {},
       showPanelUpload: resolvePanelPhotoUrls(initialData ?? {}).length > 0,
       panelPhotoUrls: resolvePanelPhotoUrls(initialData ?? {}),
       credentialsEnabled: initialData?.credentials_enabled ?? false,
@@ -59,6 +63,8 @@ export function LineForm({ workshopId, sectionId, onClose, initialData }: LineFo
       photoUrl,
       manufacturerPhotoUrl,
       fileUrls,
+      docPhotoUrls,
+      fileNames,
       showPanelUpload,
       panelPhotoUrls,
       credentialsEnabled,
@@ -121,6 +127,8 @@ export function LineForm({ workshopId, sectionId, onClose, initialData }: LineFo
       photo_urls: null as string[] | null,
       file_url: firstUrl(fileUrls),
       file_urls: fileUrls.length > 0 ? fileUrls : null,
+      doc_photo_urls: docPhotoUrls,
+      file_names: fileNames,
       manufacturer_label: manufacturerLabel || null,
       manufacturer_photo_url: manufacturerPhotoUrl || null,
       panel_photo_url: firstUrl(panelPhotoUrls),
@@ -238,19 +246,37 @@ export function LineForm({ workshopId, sectionId, onClose, initialData }: LineFo
             )}
           </div>
 
-          {/* Файлы (схемы) */}
-          <FileUploadZone
-            label="Электрическая схема"
-            urls={fileUrls}
-            onUrlsChange={setFileUrls}
-            type="file"
-            multiple
-            disabled={uploading}
-            onUploadStart={() => setUploadCount(prev => prev + 1)}
-            onUploadEnd={() => setUploadCount(prev => prev - 1)}
-            onError={setError}
-            folder="lines"
-          />
+          {/* Документация (файлы и фото) */}
+          <div className="p-3 bg-gray-50/70 border border-gray-200 rounded-lg space-y-3">
+            <FileUploadZone
+              label="Документация (файлы)"
+              urls={fileUrls}
+              onUrlsChange={setFileUrls}
+              fileNames={fileNames}
+              onFileUploaded={(url, fileName) =>
+                setFileNames((prev) => ({ ...prev, [url]: fileName }))
+              }
+              type="file"
+              multiple
+              disabled={uploading}
+              onUploadStart={() => setUploadCount(prev => prev + 1)}
+              onUploadEnd={() => setUploadCount(prev => prev - 1)}
+              onError={setError}
+              folder="lines"
+            />
+            <FileUploadZone
+              label="Документация (фото)"
+              urls={docPhotoUrls}
+              onUrlsChange={setDocPhotoUrls}
+              type="image"
+              multiple
+              disabled={uploading}
+              onUploadStart={() => setUploadCount(prev => prev + 1)}
+              onUploadEnd={() => setUploadCount(prev => prev - 1)}
+              onError={setError}
+              folder="lines"
+            />
+          </div>
 
           {/* Фото панели */}
           <div>
