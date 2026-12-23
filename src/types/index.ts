@@ -202,8 +202,10 @@ export interface CctvRecorder {
   object_id: string
   workshop_id: string
   name: string
+  serial_number: string
   ip_address: string
   model: string
+  channels_total: number | null
   sort_order: number
   created_by: string | null
   updated_by: string | null
@@ -220,6 +222,40 @@ export interface CctvCamera {
   location: string
   ip_address: string
   camera_model: string
+  power_connection: string
+  sort_order: number
+  created_by: string | null
+  updated_by: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface CctvSwitch {
+  id: string
+  object_id: string
+  workshop_id: string
+  name: string
+  location: string
+  ip_address: string
+  model: string
+  ports_info: string
+  sort_order: number
+  created_by: string | null
+  updated_by: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface CctvAntenna {
+  id: string
+  object_id: string
+  workshop_id: string
+  name: string
+  role_type: string
+  ip_address: string
+  model: string
+  direction_link: string
+  location: string
   sort_order: number
   created_by: string | null
   updated_by: string | null
