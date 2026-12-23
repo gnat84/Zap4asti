@@ -990,6 +990,7 @@ export function VideoSurveillanceView({
         <CctvObjectModal
           workshopId={workshopId}
           initialData={objectModal.mode === 'edit' ? objectModal.item : undefined}
+          existingObjects={objects}
           nextOrder={objects.length}
           onCreated={(created) => setExpandedObjects((prev) => new Set(prev).add(created.id))}
           onClose={() => setObjectModal(null)}
@@ -1004,6 +1005,7 @@ export function VideoSurveillanceView({
           }
           objectName={recorderModal.objectName}
           initialData={recorderModal.mode === 'edit' ? recorderModal.item : undefined}
+          existingRecorders={recorders}
           nextOrder={recorders.length}
           onCreated={(created) => setExpandedRecorders((prev) => new Set(prev).add(created.id))}
           onClose={() => setRecorderModal(null)}
@@ -1023,6 +1025,19 @@ export function VideoSurveillanceView({
           }
           label={cameraModal.label}
           initialData={cameraModal.mode === 'edit' ? cameraModal.item : undefined}
+          existingCameras={allCameras}
+          recorderCameras={allCameras.filter(
+            (c) =>
+              c.recorder_id ===
+              (cameraModal.mode === 'edit'
+                ? cameraModal.item.recorder_id ?? ''
+                : cameraModal.recorderId)
+          )}
+          objectSwitches={switches.filter(
+            (s) =>
+              s.object_id ===
+              (cameraModal.mode === 'edit' ? cameraModal.item.object_id : cameraModal.objectId)
+          )}
           nextOrder={allCameras.length}
           onClose={() => setCameraModal(null)}
         />
@@ -1036,6 +1051,7 @@ export function VideoSurveillanceView({
           }
           objectName={switchModal.objectName}
           initialData={switchModal.mode === 'edit' ? switchModal.item : undefined}
+          existingSwitches={switches}
           nextOrder={switches.length}
           onClose={() => setSwitchModal(null)}
         />
@@ -1049,6 +1065,7 @@ export function VideoSurveillanceView({
           }
           objectName={antennaModal.objectName}
           initialData={antennaModal.mode === 'edit' ? antennaModal.item : undefined}
+          existingAntennas={antennas}
           nextOrder={antennas.length}
           onClose={() => setAntennaModal(null)}
         />

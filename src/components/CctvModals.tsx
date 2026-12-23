@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useMemo } from 'react'
 import {
   useCreateCctvObject,
   useUpdateCctvObject,
@@ -12,6 +12,7 @@ import {
   useCreateCctvAntenna,
   useUpdateCctvAntenna,
 } from '@/hooks/useCctv'
+import { collectUniqueOptions, getNextCameraNumber } from '@/lib/cctvHelpers'
 import { X } from 'lucide-react'
 import type {
   CctvObject,
@@ -24,12 +25,14 @@ import type {
 export function CctvObjectModal({
   workshopId,
   initialData,
+  existingObjects = [],
   nextOrder,
   onCreated,
   onClose,
 }: {
   workshopId: string
   initialData?: CctvObject
+  existingObjects?: CctvObject[]
   nextOrder: number
   onCreated?: (obj: CctvObject) => void
   onClose: () => void
@@ -38,6 +41,11 @@ export function CctvObjectModal({
   const [error, setError] = useState('')
   const createObj = useCreateCctvObject()
   const updateObj = useUpdateCctvObject()
+
+  const nameOptions = useMemo(
+    () => collectUniqueOptions(existingObjects.map((o) => o.name)),
+    [existingObjects]
+  )
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
@@ -74,17 +82,15 @@ export function CctvObjectModal({
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         <ErrorBanner message={error} />
-        <Field label="Название объекта">
-          <input
-            type="text"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Например: цех 1 или Транспортная проходная"
-            className={INPUT_CLS}
-            required
-            autoFocus
-          />
-        </Field>
+        <SuggestField
+          label="Название объекта"
+          value={name}
+          onChange={setName}
+          options={nameOptions}
+          placeholder="Например: цех 1 или Транспортная проходная"
+          required
+          autoFocus
+        />
         <ModalActions isPending={isPending} onClose={onClose} />
       </form>
     </ModalShell>
@@ -96,6 +102,7 @@ export function CctvRecorderModal({
   objectId,
   objectName,
   initialData,
+  existingRecorders = [],
   nextOrder,
   onCreated,
   onClose,
@@ -104,6 +111,7 @@ export function CctvRecorderModal({
   objectId: string
   objectName: string
   initialData?: CctvRecorder
+  existingRecorders?: CctvRecorder[]
   nextOrder: number
   onCreated?: (rec: CctvRecorder) => void
   onClose: () => void
@@ -119,6 +127,23 @@ export function CctvRecorderModal({
 
   const createRec = useCreateCctvRecorder()
   const updateRec = useUpdateCctvRecorder()
+
+  const nameOptions = useMemo(
+    () => collectUniqueOptions(existingRecorders.map((r) => r.name)),
+    [existingRecorders]
+  )
+  const snOptions = useMemo(
+    () => collectUniqueOptions(existingRecorders.map((r) => r.serial_number)),
+    [existingRecorders]
+  )
+  const ipOptions = useMemo(
+    () => collectUniqueOptions(existingRecorders.map((r) => r.ip_address)),
+    [existingRecorders]
+  )
+  const modelOptions = useMemo(
+    () => collectUniqueOptions(existingRecorders.map((r) => r.model)),
+    [existingRecorders]
+  )
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
@@ -179,27 +204,24 @@ export function CctvRecorderModal({
     >
       <form onSubmit={handleSubmit} className="space-y-3.5">
         <ErrorBanner message={error} />
-        <Field label="Название / № регистратора">
-          <input
-            type="text"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Например: Регистратор 1"
-            className={INPUT_CLS}
-            required
-            autoFocus
-          />
-        </Field>
+        <SuggestField
+          label="Название / № регистратора"
+          value={name}
+          onChange={setName}
+          options={nameOptions}
+          placeholder="Например: Регистратор 1"
+          required
+          autoFocus
+        />
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <Field label="S/N (серийный номер)">
-            <input
-              type="text"
-              value={serialNumber}
-              onChange={(e) => setSerialNumber(e.target.value)}
-              placeholder="Например: 373P:P3"
-              className={`${INPUT_CLS} font-mono`}
-            />
-          </Field>
+          <SuggestField
+            label="S/N (серийный номер)"
+            value={serialNumber}
+            onChange={setSerialNumber}
+            options={snOptions}
+            placeholder="Например: 373P:P3"
+            mono
+          />
           <Field label="Всего каналов">
             <input
               type="number"
@@ -212,24 +234,21 @@ export function CctvRecorderModal({
             />
           </Field>
         </div>
-        <Field label="IP-адрес">
-          <input
-            type="text"
-            value={ipAddress}
-            onChange={(e) => setIpAddress(e.target.value)}
-            placeholder="Например: 172.29.0.10"
-            className={`${INPUT_CLS} font-mono`}
-          />
-        </Field>
-        <Field label="Марка / модель">
-          <input
-            type="text"
-            value={model}
-            onChange={(e) => setModel(e.target.value)}
-            placeholder="Например: Hikvision"
-            className={INPUT_CLS}
-          />
-        </Field>
+        <SuggestField
+          label="IP-адрес"
+          value={ipAddress}
+          onChange={setIpAddress}
+          options={ipOptions}
+          placeholder="Например: 172.29.0.10"
+          mono
+        />
+        <SuggestField
+          label="Марка / модель"
+          value={model}
+          onChange={setModel}
+          options={modelOptions}
+          placeholder="Например: Hikvision"
+        />
         <ModalActions isPending={isPending} onClose={onClose} />
       </form>
     </ModalShell>
@@ -242,6 +261,9 @@ export function CctvCameraModal({
   recorderId,
   label,
   initialData,
+  existingCameras = [],
+  recorderCameras = [],
+  objectSwitches = [],
   nextOrder,
   onClose,
 }: {
@@ -250,10 +272,20 @@ export function CctvCameraModal({
   recorderId: string
   label: string
   initialData?: CctvCamera
+  existingCameras?: CctvCamera[]
+  recorderCameras?: CctvCamera[]
+  objectSwitches?: CctvSwitch[]
   nextOrder: number
   onClose: () => void
 }) {
-  const [cameraNumber, setCameraNumber] = useState(initialData?.camera_number ?? '')
+  const suggestedNextNumber = useMemo(
+    () => (initialData ? '' : getNextCameraNumber(recorderCameras)),
+    [initialData, recorderCameras]
+  )
+
+  const [cameraNumber, setCameraNumber] = useState(
+    initialData ? initialData.camera_number : suggestedNextNumber
+  )
   const [location, setLocation] = useState(initialData?.location ?? '')
   const [ipAddress, setIpAddress] = useState(initialData?.ip_address ?? '')
   const [cameraModel, setCameraModel] = useState(initialData?.camera_model ?? '')
@@ -262,6 +294,35 @@ export function CctvCameraModal({
 
   const createCamera = useCreateCctvCamera()
   const updateCamera = useUpdateCctvCamera()
+
+  const numberOptions = useMemo(
+    () =>
+      collectUniqueOptions([
+        ...(suggestedNextNumber ? [suggestedNextNumber] : []),
+        ...existingCameras.map((c) => c.camera_number),
+      ]),
+    [existingCameras, suggestedNextNumber]
+  )
+  const locationOptions = useMemo(
+    () => collectUniqueOptions(existingCameras.map((c) => c.location)),
+    [existingCameras]
+  )
+  const ipOptions = useMemo(
+    () => collectUniqueOptions(existingCameras.map((c) => c.ip_address)),
+    [existingCameras]
+  )
+  const modelOptions = useMemo(
+    () => collectUniqueOptions(existingCameras.map((c) => c.camera_model)),
+    [existingCameras]
+  )
+  const powerOptions = useMemo(
+    () =>
+      collectUniqueOptions([
+        ...existingCameras.map((c) => c.power_connection),
+        ...objectSwitches.map((s) => s.name),
+      ]),
+    [existingCameras, objectSwitches]
+  )
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
@@ -311,52 +372,43 @@ export function CctvCameraModal({
     >
       <form onSubmit={handleSubmit} className="space-y-3.5">
         <ErrorBanner message={error} />
-        <Field label="№ камеры">
-          <input
-            type="text"
-            value={cameraNumber}
-            onChange={(e) => setCameraNumber(e.target.value)}
-            placeholder="Например: 1"
-            className={INPUT_CLS}
-            autoFocus
-          />
-        </Field>
-        <Field label="Местонахождение">
-          <input
-            type="text"
-            value={location}
-            onChange={(e) => setLocation(e.target.value)}
-            placeholder="Например: улица (главный вход)"
-            className={INPUT_CLS}
-          />
-        </Field>
-        <Field label="IP-адрес">
-          <input
-            type="text"
-            value={ipAddress}
-            onChange={(e) => setIpAddress(e.target.value)}
-            placeholder="Например: 172.29.0.1"
-            className={`${INPUT_CLS} font-mono`}
-          />
-        </Field>
-        <Field label="Марка / модель">
-          <input
-            type="text"
-            value={cameraModel}
-            onChange={(e) => setCameraModel(e.target.value)}
-            placeholder="Например: Hikvision DS-2CD2023G0-I"
-            className={INPUT_CLS}
-          />
-        </Field>
-        <Field label="Питание / связь">
-          <input
-            type="text"
-            value={powerConnection}
-            onChange={(e) => setPowerConnection(e.target.value)}
-            placeholder="Например: Коммутатор 1 (Порт 4)"
-            className={INPUT_CLS}
-          />
-        </Field>
+        <SuggestField
+          label="№ камеры"
+          value={cameraNumber}
+          onChange={setCameraNumber}
+          options={numberOptions}
+          placeholder="Например: 1"
+          autoFocus
+        />
+        <SuggestField
+          label="Местонахождение"
+          value={location}
+          onChange={setLocation}
+          options={locationOptions}
+          placeholder="Например: улица (главный вход)"
+        />
+        <SuggestField
+          label="IP-адрес"
+          value={ipAddress}
+          onChange={setIpAddress}
+          options={ipOptions}
+          placeholder="Например: 172.29.0.1"
+          mono
+        />
+        <SuggestField
+          label="Марка / модель"
+          value={cameraModel}
+          onChange={setCameraModel}
+          options={modelOptions}
+          placeholder="Например: Hikvision DS-2CD2023G0-I"
+        />
+        <SuggestField
+          label="Питание / связь"
+          value={powerConnection}
+          onChange={setPowerConnection}
+          options={powerOptions}
+          placeholder="Например: Коммутатор 1 (Порт 4)"
+        />
         <ModalActions isPending={isPending} onClose={onClose} />
       </form>
     </ModalShell>
@@ -368,6 +420,7 @@ export function CctvSwitchModal({
   objectId,
   objectName,
   initialData,
+  existingSwitches = [],
   nextOrder,
   onClose,
 }: {
@@ -375,6 +428,7 @@ export function CctvSwitchModal({
   objectId: string
   objectName: string
   initialData?: CctvSwitch
+  existingSwitches?: CctvSwitch[]
   nextOrder: number
   onClose: () => void
 }) {
@@ -387,6 +441,27 @@ export function CctvSwitchModal({
 
   const createSwitch = useCreateCctvSwitch()
   const updateSwitch = useUpdateCctvSwitch()
+
+  const nameOptions = useMemo(
+    () => collectUniqueOptions(existingSwitches.map((s) => s.name)),
+    [existingSwitches]
+  )
+  const locationOptions = useMemo(
+    () => collectUniqueOptions(existingSwitches.map((s) => s.location)),
+    [existingSwitches]
+  )
+  const ipOptions = useMemo(
+    () => collectUniqueOptions(existingSwitches.map((s) => s.ip_address)),
+    [existingSwitches]
+  )
+  const modelOptions = useMemo(
+    () => collectUniqueOptions(existingSwitches.map((s) => s.model)),
+    [existingSwitches]
+  )
+  const portsOptions = useMemo(
+    () => collectUniqueOptions(existingSwitches.map((s) => s.ports_info)),
+    [existingSwitches]
+  )
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
@@ -435,53 +510,44 @@ export function CctvSwitchModal({
     >
       <form onSubmit={handleSubmit} className="space-y-3.5">
         <ErrorBanner message={error} />
-        <Field label="Название">
-          <input
-            type="text"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Например: Коммутатор 1"
-            className={INPUT_CLS}
-            required
-            autoFocus
-          />
-        </Field>
-        <Field label="Место установки">
-          <input
-            type="text"
-            value={location}
-            onChange={(e) => setLocation(e.target.value)}
-            placeholder="Например: Шкаф №1 (цех 1)"
-            className={INPUT_CLS}
-          />
-        </Field>
-        <Field label="IP-адрес">
-          <input
-            type="text"
-            value={ipAddress}
-            onChange={(e) => setIpAddress(e.target.value)}
-            placeholder="Например: 172.29.1.12"
-            className={`${INPUT_CLS} font-mono`}
-          />
-        </Field>
-        <Field label="Марка / модель">
-          <input
-            type="text"
-            value={model}
-            onChange={(e) => setModel(e.target.value)}
-            placeholder="Например: Hikvision DS-3E0326P-E"
-            className={INPUT_CLS}
-          />
-        </Field>
-        <Field label="Порты (PoE)">
-          <input
-            type="text"
-            value={portsInfo}
-            onChange={(e) => setPortsInfo(e.target.value)}
-            placeholder="Например: 24xPoE + 2xSFP"
-            className={INPUT_CLS}
-          />
-        </Field>
+        <SuggestField
+          label="Название"
+          value={name}
+          onChange={setName}
+          options={nameOptions}
+          placeholder="Например: Коммутатор 1"
+          required
+          autoFocus
+        />
+        <SuggestField
+          label="Место установки"
+          value={location}
+          onChange={setLocation}
+          options={locationOptions}
+          placeholder="Например: Шкаф №1 (цех 1)"
+        />
+        <SuggestField
+          label="IP-адрес"
+          value={ipAddress}
+          onChange={setIpAddress}
+          options={ipOptions}
+          placeholder="Например: 172.29.1.12"
+          mono
+        />
+        <SuggestField
+          label="Марка / модель"
+          value={model}
+          onChange={setModel}
+          options={modelOptions}
+          placeholder="Например: Hikvision DS-3E0326P-E"
+        />
+        <SuggestField
+          label="Порты (PoE)"
+          value={portsInfo}
+          onChange={setPortsInfo}
+          options={portsOptions}
+          placeholder="Например: 24xPoE + 2xSFP"
+        />
         <ModalActions isPending={isPending} onClose={onClose} />
       </form>
     </ModalShell>
@@ -493,6 +559,7 @@ export function CctvAntennaModal({
   objectId,
   objectName,
   initialData,
+  existingAntennas = [],
   nextOrder,
   onClose,
 }: {
@@ -500,6 +567,7 @@ export function CctvAntennaModal({
   objectId: string
   objectName: string
   initialData?: CctvAntenna
+  existingAntennas?: CctvAntenna[]
   nextOrder: number
   onClose: () => void
 }) {
@@ -513,6 +581,36 @@ export function CctvAntennaModal({
 
   const createAntenna = useCreateCctvAntenna()
   const updateAntenna = useUpdateCctvAntenna()
+
+  const nameOptions = useMemo(
+    () => collectUniqueOptions(existingAntennas.map((a) => a.name)),
+    [existingAntennas]
+  )
+  const roleOptions = useMemo(
+    () =>
+      collectUniqueOptions([
+        'База (AP)',
+        'Клиент (Station)',
+        ...existingAntennas.map((a) => a.role_type),
+      ]),
+    [existingAntennas]
+  )
+  const ipOptions = useMemo(
+    () => collectUniqueOptions(existingAntennas.map((a) => a.ip_address)),
+    [existingAntennas]
+  )
+  const modelOptions = useMemo(
+    () => collectUniqueOptions(existingAntennas.map((a) => a.model)),
+    [existingAntennas]
+  )
+  const directionOptions = useMemo(
+    () => collectUniqueOptions(existingAntennas.map((a) => a.direction_link)),
+    [existingAntennas]
+  )
+  const locationOptions = useMemo(
+    () => collectUniqueOptions(existingAntennas.map((a) => a.location)),
+    [existingAntennas]
+  )
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
@@ -563,64 +661,53 @@ export function CctvAntennaModal({
     >
       <form onSubmit={handleSubmit} className="space-y-3.5">
         <ErrorBanner message={error} />
-        <Field label="Название">
-          <input
-            type="text"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Например: Мост Цех-1"
-            className={INPUT_CLS}
-            required
-            autoFocus
-          />
-        </Field>
+        <SuggestField
+          label="Название"
+          value={name}
+          onChange={setName}
+          options={nameOptions}
+          placeholder="Например: Мост Цех-1"
+          required
+          autoFocus
+        />
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <Field label="Роль / тип">
-            <input
-              type="text"
-              value={roleType}
-              onChange={(e) => setRoleType(e.target.value)}
-              placeholder="База (AP) или Клиент (Station)"
-              className={INPUT_CLS}
-            />
-          </Field>
-          <Field label="IP-адрес">
-            <input
-              type="text"
-              value={ipAddress}
-              onChange={(e) => setIpAddress(e.target.value)}
-              placeholder="Например: 172.29.2.10"
-              className={`${INPUT_CLS} font-mono`}
-            />
-          </Field>
+          <SuggestField
+            label="Роль / тип"
+            value={roleType}
+            onChange={setRoleType}
+            options={roleOptions}
+            placeholder="База (AP) или Клиент (Station)"
+          />
+          <SuggestField
+            label="IP-адрес"
+            value={ipAddress}
+            onChange={setIpAddress}
+            options={ipOptions}
+            placeholder="Например: 172.29.2.10"
+            mono
+          />
         </div>
-        <Field label="Марка / модель">
-          <input
-            type="text"
-            value={model}
-            onChange={(e) => setModel(e.target.value)}
-            placeholder="Например: Ubiquiti NanoStation 5AC"
-            className={INPUT_CLS}
-          />
-        </Field>
-        <Field label="Направление / связь">
-          <input
-            type="text"
-            value={directionLink}
-            onChange={(e) => setDirectionLink(e.target.value)}
-            placeholder="Например: → Склад (Клиент)"
-            className={INPUT_CLS}
-          />
-        </Field>
-        <Field label="Место установки">
-          <input
-            type="text"
-            value={location}
-            onChange={(e) => setLocation(e.target.value)}
-            placeholder="Например: Кровля (мачта)"
-            className={INPUT_CLS}
-          />
-        </Field>
+        <SuggestField
+          label="Марка / модель"
+          value={model}
+          onChange={setModel}
+          options={modelOptions}
+          placeholder="Например: Ubiquiti NanoStation 5AC"
+        />
+        <SuggestField
+          label="Направление / связь"
+          value={directionLink}
+          onChange={setDirectionLink}
+          options={directionOptions}
+          placeholder="Например: → Склад (Клиент)"
+        />
+        <SuggestField
+          label="Место установки"
+          value={location}
+          onChange={setLocation}
+          options={locationOptions}
+          placeholder="Например: Кровля (мачта)"
+        />
         <ModalActions isPending={isPending} onClose={onClose} />
       </form>
     </ModalShell>
@@ -759,6 +846,75 @@ export function CctvMoveModal({
 
 const INPUT_CLS =
   'w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm sm:text-base'
+
+function SuggestField({
+  label,
+  value,
+  onChange,
+  options,
+  placeholder,
+  required = false,
+  autoFocus = false,
+  mono = false,
+}: {
+  label: string
+  value: string
+  onChange: (value: string) => void
+  options: string[]
+  placeholder?: string
+  required?: boolean
+  autoFocus?: boolean
+  mono?: boolean
+}) {
+  const [open, setOpen] = useState(false)
+
+  const filtered = useMemo(() => {
+    const q = value.trim().toLowerCase()
+    if (!q) return options.slice(0, 15)
+    return options.filter((opt) => opt.toLowerCase().includes(q)).slice(0, 12)
+  }, [options, value])
+
+  return (
+    <div className="relative">
+      <label className="block text-sm font-medium text-gray-700 mb-1">{label}</label>
+      <input
+        type="text"
+        value={value}
+        onChange={(e) => {
+          onChange(e.target.value)
+          setOpen(true)
+        }}
+        onFocus={() => setOpen(true)}
+        onClick={() => setOpen(true)}
+        onBlur={() => setTimeout(() => setOpen(false), 180)}
+        placeholder={placeholder}
+        className={`${INPUT_CLS} bg-white ${mono ? 'font-mono' : ''}`}
+        required={required}
+        autoFocus={autoFocus}
+      />
+      {open && filtered.length > 0 && (
+        <div className="absolute z-30 w-full mt-1 bg-white border border-gray-200 rounded-lg shadow-lg max-h-44 overflow-y-auto">
+          {filtered.map((opt) => (
+            <button
+              key={opt}
+              type="button"
+              onMouseDown={(e) => {
+                e.preventDefault()
+                onChange(opt)
+                setOpen(false)
+              }}
+              className={`w-full text-left px-3 py-2 text-sm hover:bg-blue-50 text-gray-800 border-b border-gray-100 last:border-b-0 ${
+                mono ? 'font-mono' : ''
+              }`}
+            >
+              {opt}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
 
 function ModalShell({
   title,
