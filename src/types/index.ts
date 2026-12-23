@@ -197,9 +197,24 @@ export interface CctvObject {
   updated_at: string
 }
 
+export interface CctvRecorder {
+  id: string
+  object_id: string
+  workshop_id: string
+  name: string
+  ip_address: string
+  model: string
+  sort_order: number
+  created_by: string | null
+  updated_by: string | null
+  created_at: string
+  updated_at: string
+}
+
 export interface CctvCamera {
   id: string
   object_id: string
+  recorder_id: string | null
   workshop_id: string
   camera_number: string
   location: string
